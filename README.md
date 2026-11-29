@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/workspace.webp" alt="sandb workspace with a PostgreSQL schema browser, SQL editor, results grid, and a revenue chart in the assistant panel">
+  <img src="docs/assets/workspace.webp" alt="sandb workspace with a PostgreSQL schema browser, SQL editor with table suggestions, results grid, and a top customers chart in the assistant panel">
   <br><sub>The sandb workspace, shown with demo data.</sub>
 </p>
 
