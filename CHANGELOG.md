@@ -4,6 +4,14 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-29
+
+- New: a new look. sandb uses paper and ink colors, the Geist fonts and a new app icon, in light and dark mode. The production signals (red tab, red line and production stamp) stay as strong as before.
+- New: the MongoDB table filter works like Compass. It completes field names, also inside `$elemMatch`.
+- New: a table that you pick in the editor gets a short alias from its initials (`adm_area` becomes `aa`).
+- Improved: the results grid draws only the rows on the screen, so large results scroll smoothly. A result of very large rows stops at 64 MB and tells you why.
+- Improved: screen readers announce the Settings sections as tabs.
+- Fixed: copying grid cells and select-all in the grid work correctly.
 - Fixed: on MongoDB, a grid save that you cancel no longer keeps its transaction open on the server. Before, other writes to the same documents could wait for 60 seconds or more.
 - Fixed: a PostgreSQL `DO` block or a function body keeps its colors. Before, the `$$` quotes made the whole body one string.
 
