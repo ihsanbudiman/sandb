@@ -966,11 +966,11 @@
               </button>
             </th>
             {#each result.columns as c, ci}
-              <th class="group/th relative h-8 border-b border-l border-line bg-surface px-2.5 py-0 text-left font-normal" title={result.types?.[ci]}>
+              <th class="group/th relative h-8 border-b border-rule bg-surface px-2.5 py-0 text-left font-normal" title={result.types?.[ci]}>
                 {#if pickedCols[c]}<span class="pointer-events-none absolute inset-0 bg-accent/10"></span>{/if}
                 <div class="relative flex w-full items-center gap-1.5">
                   <button class="focus-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded text-left whitespace-nowrap select-none" title={`Select column (${shortcutHint('Mod')} add, Shift range)`} onclick={(e) => pickColumn(ci, e)}>
-                    <span class="font-sans text-sm font-semibold {pickedCols[c] || sort?.column === c ? 'text-accent' : 'text-ink'}">{c}</span>
+                    <span class="font-mono text-sm font-semibold {pickedCols[c] || sort?.column === c ? 'text-accent' : 'text-ink'}">{c}</span>
                     {#if result.types?.[ci]}<span class="th max-w-72 min-w-0 truncate">{result.types?.[ci]}</span>{/if}
                   </button>
                   {#if result.sortable}
@@ -1026,7 +1026,7 @@
                 {@const fk = linkOf(r, c)}
                 <td
                   title={mongoDocs ? (r.isNew ? 'new document' : isChanged(r, c) ? (edits.changed[r.idx][c] as TypedValue).type : (result.cellTypes?.[r.idx]?.[ci] ?? 'missing')) : undefined}
-                  class="focus-ring relative h-list-row {tableWidth === null ? 'max-w-72' : ''} truncate select-none border-b border-l border-line/60 {fk ? 'pr-7 pl-2.5' : 'px-2.5'} {isChanged(r, c) && !isDeleted(r) ? 'bg-warn-soft' : hasCols && inBlock(r, c) ? 'bg-accent/10' : ''} {typeof v === 'number' ? 'text-right' : ''}"
+                  class="focus-ring relative h-list-row {tableWidth === null ? 'max-w-72' : ''} truncate select-none border-b border-line {fk ? 'pr-7 pl-2.5' : 'px-2.5'} {isChanged(r, c) && !isDeleted(r) ? 'bg-warn-soft' : hasCols && inBlock(r, c) ? 'bg-accent/10' : ''} {typeof v === 'number' ? 'text-right' : ''}"
                   aria-busy={isLoading || undefined}
                   tabindex={i === tabRow && ci === 0 ? 0 : -1}
                   ondblclick={() => startEdit(r, c, { reportBlocker: false })}

@@ -135,7 +135,7 @@
   }
 </script>
 
-<div class="label flex h-7 items-center px-2">
+<div class="eyebrow flex h-7 items-center px-2 text-muted">
   <span class="flex-1">Saved queries</span>
   <span class="tabular-nums text-faint">{saved.list.length}</span>
 </div>
@@ -248,8 +248,8 @@
 </div>
 
 {#if !saved.list.length}
-  <div class="mx-1 mt-2 rounded-lg border border-dashed border-line px-3 py-5 text-center">
-    <div class="mx-auto mb-2 grid size-8 place-items-center rounded-lg bg-accent/12 text-accent"><BookmarkPlus size={15} /></div>
+  <div class="mx-1 mt-2 rounded-md border border-dashed border-rule px-3 py-5 text-center">
+    <div class="mx-auto mb-2 grid size-8 place-items-center rounded-md border border-rule text-muted"><BookmarkPlus size={15} /></div>
     <p class="text-sm font-medium text-ink">No saved queries</p>
     <p class="mt-1 text-sm leading-relaxed text-faint">Press <kbd class="kbd">{KEYS.save.hint}</kbd> in the editor to save the query. It stays here for the next session.</p>
   </div>

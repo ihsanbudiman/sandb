@@ -97,7 +97,7 @@
     {:else}
       <table class="w-full min-w-[760px] table-fixed border-separate border-spacing-0 text-sm">
         <thead class="sticky top-0 z-sticky">
-          <tr class="text-left [&>th]:border-b [&>th]:border-line [&>th]:bg-surface">
+          <tr class="text-left [&>th]:border-b [&>th]:border-rule [&>th]:bg-surface">
             <th scope="col" class="th w-[140px] py-2 pr-2 pl-9">Time</th>
             <th scope="col" class="th w-[128px] px-2 py-2">Connection</th>
             <th scope="col" class="th w-[52px] px-2 py-2">Type</th>
@@ -117,7 +117,7 @@
               <td class="h-rich-menu-row border-b border-line/60 pr-2 pl-3 text-sm text-faint tabular-nums">
                 <button
                   type="button"
-                  class="focus-ring flex h-list-row w-full cursor-pointer items-center gap-2 rounded text-left hover:text-ink"
+                  class="focus-ring flex h-list-row w-full cursor-pointer items-center gap-2 rounded text-left font-mono text-xs hover:text-ink"
                   aria-label={`${open ? 'Hide' : 'Show'} query details for ${time}`}
                   aria-expanded={open}
                   aria-controls={open ? detailId : undefined}
@@ -130,7 +130,7 @@
                 <span class="mr-2 inline-block size-1.5 rounded-full align-middle {c ? envDot[c.env] : 'bg-faint'}" title={c && environmentLabel(c)}></span><span>{c?.name ?? e.connId}</span>{#if c}<span class="sr-only">, {environmentLabel(c)}</span>{/if}
               </td>
               <td class="border-b border-line/60 px-2">
-                <span class="sentence text-sm font-medium {e.kind === 'WRITE' ? 'text-warn' : 'text-muted'}">{e.kind}</span>
+                <span class="tag {e.kind === 'WRITE' ? 'text-warn' : 'text-ok'}">{e.kind}</span>
               </td>
               <td class="truncate border-b border-line/60 px-2">
                 <span class="text-sm {e.source === 'AI' ? 'font-medium text-accent' : 'text-muted'}">{e.source}</span>
@@ -138,7 +138,7 @@
               <td class="truncate border-b border-line/60 px-2 font-mono text-sm text-muted">{e.sql.replace(/\s+/g, ' ')}</td>
               <td class="truncate border-b border-line/60 px-2">
                 {#if e.result.status === 'ok'}
-                  <span class="mr-1.5 inline-block size-1.5 rounded-full bg-ok align-middle"></span><span class="sr-only">Succeeded: </span><span class="tabular-nums">{resultText(e)}</span>
+                  <span class="mr-1.5 inline-block size-1.5 rounded-full bg-ok align-middle"></span><span class="sr-only">Succeeded: </span><span class="font-mono text-xs tabular-nums">{resultText(e)}</span>
                 {:else if e.result.status === 'error'}
                   <span class="mr-1.5 inline-block size-1.5 rounded-full bg-danger align-middle"></span><span class="text-danger" title={resultText(e)}>{resultText(e)}</span>
                 {:else}
@@ -150,7 +150,7 @@
             {#if open}
               <tr id={detailId} class="bg-hover">
                 <td colspan="7" class="border-b border-line/60 pt-0.5 pr-4 pb-3 pl-9">
-                  <div class="relative rounded-lg border border-line bg-surface">
+                  <div class="relative rounded-md border border-rule bg-sunken">
                     <pre class="overflow-auto px-3 py-2.5 pr-20 font-mono text-sm leading-relaxed whitespace-pre-wrap">{e.sql}</pre>
                     <button class="btn btn-sm btn-ghost absolute top-1.5 right-1.5" onclick={() => void copy(e)}>
                       {#if copied.current === e.id}<Check size={12} class="text-ok" /> Copied{:else}<Copy size={12} /> Copy{/if}

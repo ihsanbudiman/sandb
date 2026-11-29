@@ -146,7 +146,7 @@
   {/if}
 {/snippet}
 
-<div class="motion-safe:animate-dialog-backdrop-in {layout === 'top' ? 'fixed inset-0 z-dialog flex items-start justify-center bg-black/35 p-4 pt-[14vh] dark:bg-black/55' : 'dialog-backdrop'}">
+<div class="motion-safe:animate-dialog-backdrop-in dialog-backdrop {layout === 'top' ? 'content-start pt-[14vh]' : ''}">
   {#if dismissOnBackdrop}
     <button class="absolute inset-0 cursor-default" aria-label="Close" tabindex="-1" onclick={close}></button>
   {/if}

@@ -6,10 +6,11 @@ import { answerParts, type ChartPart, type Part } from './chatModel';
 
 const PAGE_MARGIN = 50;
 const BODY = 10.5;
-const INK = '#1c1b19';
-const MUTED = '#5f5b55';
-const LINE = '#e5e3df';
-const SUNKEN = '#f7f6f3';
+// PDF colors cannot read CSS tokens: these match PRINT_COLORS in charts.ts and the light `sunken` token.
+const INK = '#20251e';
+const MUTED = '#53594e';
+const LINE = '#dedbcc';
+const SUNKEN = '#f0eddf';
 
 type Style = 'normal' | 'bold' | 'italic' | 'bolditalic';
 type Run = { text: string; mono?: boolean; style: Style };

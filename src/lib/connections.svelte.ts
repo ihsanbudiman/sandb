@@ -11,11 +11,11 @@ export interface Conn extends Connection {
 }
 
 export const engines: Record<Engine, { label: string; short: string; badge: string; port: number }> = {
-  pg: { label: 'PostgreSQL', short: 'PG', badge: 'text-sky-700 dark:text-sky-400', port: 5432 },
-  mysql: { label: 'MySQL / MariaDB', short: 'MY', badge: 'text-orange-800 dark:text-orange-400', port: 3306 },
-  sqlite: { label: 'SQLite', short: 'SL', badge: 'text-violet-700 dark:text-violet-400', port: 0 },
-  mongo: { label: 'MongoDB', short: 'MG', badge: 'text-ok', port: 27017 },
-  redis: { label: 'Redis', short: 'RD', badge: 'text-red-700 dark:text-red-400', port: 6379 },
+  pg: { label: 'PostgreSQL', short: 'PG', badge: 'text-eng-pg', port: 5432 },
+  mysql: { label: 'MySQL / MariaDB', short: 'MY', badge: 'text-eng-mysql', port: 3306 },
+  sqlite: { label: 'SQLite', short: 'SL', badge: 'text-eng-sqlite', port: 0 },
+  mongo: { label: 'MongoDB', short: 'MG', badge: 'text-eng-mongo', port: 27017 },
+  redis: { label: 'Redis', short: 'RD', badge: 'text-eng-redis', port: 6379 },
 };
 
 /** True for engines that support the SQL-only controls. */
@@ -29,7 +29,7 @@ export const envDot: Record<Env, string> = {
   // The ring tells production from staging without relying on hue.
   production: 'bg-danger ring-2 ring-danger/35',
   staging: 'bg-warn',
-  local: 'bg-stone-500 dark:bg-stone-400',
+  local: 'bg-faint',
 };
 
 export const envTag: Record<Env, string> = {

@@ -19,12 +19,13 @@ export interface ChartColors {
   palette: string[];
 }
 
-const LIGHT = ['#b45309', '#2563eb', '#0f766e', '#7c3aed', '#be123c', '#4d7c0f', '#0369a1', '#a16207'];
-// Soft pastels on the dark card: easier on the eye than full saturation.
-const DARK = ['#e9c77f', '#7b9bdc', '#6cc4b0', '#a998e0', '#e98a9b', '#a9cf7a', '#72b8dc', '#d9b45a'];
+// Print inks first (blue, red, green), as on the sandb site.
+const LIGHT = ['#1c4592', '#a43020', '#126042', '#c08a2a', '#5a4691', '#2f7f86', '#8a4a12', '#6b7a2a'];
+// The same inks, lifted for the dark card.
+const DARK = ['#9db8ff', '#ff8f7a', '#74d3a4', '#e9c77f', '#c3b1f5', '#7cc4cc', '#f0ae6e', '#b8c97a'];
 
 /** Light colors, for paper. */
-export const PRINT_COLORS: ChartColors = { ink: '#1c1b19', muted: '#5f5b55', line: '#e5e3df', palette: LIGHT };
+export const PRINT_COLORS: ChartColors = { ink: '#20251e', muted: '#53594e', line: '#dedbcc', palette: LIGHT };
 
 export function themeColors(dark: boolean): ChartColors {
   const css = getComputedStyle(document.documentElement);
@@ -47,9 +48,9 @@ export function chartOption(p: ChartPart, c: ChartColors, opts: { animation?: bo
   const { spec, columns, rows } = p;
   const col = (name: string) => columns.indexOf(name);
   const xi = col(spec.x);
-  const font = opts.font ?? 'Inter Variable, Helvetica, Arial, sans-serif';
+  const font = opts.font ?? 'Geist, Helvetica, Arial, sans-serif';
   // Legend and axis labels use the mono face, as data reads better in it.
-  const text = { color: c.muted, fontSize: 12, fontFamily: opts.mono ?? 'JetBrains Mono Variable, ui-monospace, monospace' };
+  const text = { color: c.muted, fontSize: 12, fontFamily: opts.mono ?? 'Geist Mono, ui-monospace, monospace' };
   const legendStyle = { type: 'scroll', icon: 'roundRect', itemWidth: 10, itemHeight: 10, itemGap: 20, textStyle: text };
   const base = {
     animation: opts.animation ?? true,

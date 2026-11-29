@@ -52,7 +52,7 @@
     {drop ? `This removes the ${what} and all its data from the database.` : 'This deletes every row of the table.'}
     The statement runs immediately and commits. You cannot undo it.
   </p>
-  <pre class="mt-3 overflow-x-auto rounded-lg bg-sunken px-3 py-2 font-mono text-sm text-ink">{sql}</pre>
+  <pre class="mt-3 overflow-x-auto rounded-md border border-rule bg-sunken px-3 py-2 font-mono text-sm text-ink">{sql}</pre>
 
   {#if prod}
     <ProdAck class="mt-3" bind:checked={ack}>

@@ -31,10 +31,10 @@
     {#if !over}
       <!-- Skeleton grid: the shape of the rows to come, fading out downward. -->
       <div class="absolute inset-0 [mask-image:linear-gradient(to_bottom,black_30%,transparent)]" aria-hidden="true">
-        <div class="flex h-8 items-center border-b border-line bg-surface">
+        <div class="flex h-8 items-center border-b border-rule bg-surface">
           <div class="w-9 shrink-0"></div>
           {#each COLS as w, ci (ci)}
-            <div class="flex h-full flex-1 items-center border-l border-line px-2.5">
+            <div class="flex h-full flex-1 items-center px-2.5">
               <div class="h-2.5 animate-shimmer rounded-full bg-hover motion-reduce:animate-none" style:width="{w + 22}%"></div>
             </div>
           {/each}
@@ -43,7 +43,7 @@
           <div class="flex h-list-row items-center border-b border-line/60">
             <div class="flex w-9 shrink-0 justify-end px-2"><div class="h-2 w-3 rounded-full bg-hover/70"></div></div>
             {#each COLS as w, ci (ci)}
-              <div class="flex h-full flex-1 items-center border-l border-line/60 px-2.5">
+              <div class="flex h-full flex-1 items-center px-2.5">
                 <div
                   class="h-2 animate-shimmer rounded-full bg-hover motion-reduce:animate-none"
                   style:width="{w + ((ri * 37 + ci * 23) % 45)}%"

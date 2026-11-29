@@ -45,7 +45,7 @@
 
 <div>
   {#if run.status !== 'ok'}
-    <div class="rounded-lg px-3 py-2.5 {run.status === 'blocked' ? 'bg-warn-soft text-warn' : 'bg-danger-soft text-danger'}">
+    <div class="rounded-md border px-3 py-2.5 {run.status === 'blocked' ? 'border-warn/35 bg-warn-soft text-warn' : 'border-danger/35 bg-danger-soft text-danger'}">
       {#if run.status === 'blocked'}<p class="label mb-0.5 text-warn">Blocked by the read-only rules</p>{/if}
       <p class="text-sm leading-relaxed break-words">{run.message}</p>
     </div>
@@ -55,14 +55,14 @@
     {#if run.columns && run.rows}
       {@const cols = run.columns}
       {@const rows = run.rows}
-      <div class="{run.status !== 'ok' ? 'mt-3 ' : ''}max-h-96 overflow-auto rounded-lg border border-line">
-        <table class="w-full text-sm">
+      <div class="{run.status !== 'ok' ? 'mt-3 ' : ''}max-h-96 overflow-auto rounded-md border border-rule">
+        <table class="w-full border-separate border-spacing-0 text-sm">
           <thead class="sticky top-0 z-sticky bg-surface">
-            <tr>{#each cols as c, ci (ci)}<th scope="col" class="th border-b border-line px-3 pt-2 pb-1 whitespace-nowrap {nums[ci] ? 'text-right' : 'text-left'}">{c}</th>{/each}</tr>
+            <tr>{#each cols as c, ci (ci)}<th scope="col" class="border-b border-rule px-3 pt-2 pb-1 font-mono text-xs font-semibold whitespace-nowrap text-ink {nums[ci] ? 'text-right' : 'text-left'}">{c}</th>{/each}</tr>
           </thead>
           <tbody class="font-mono text-xs">
             {#each rows as r, ri (ri)}
-              <tr class="border-t border-line/60">
+              <tr class="[&>td]:border-b [&>td]:border-line/60">
                 {#each cols as _, ci (ci)}
                   {@const v = r[ci]}
                   <td class="max-w-48 truncate px-3 py-1 whitespace-nowrap tabular-nums {nums[ci] ? 'text-right' : 'text-left'}" title={v === null || v === undefined ? 'NULL' : fmt(v)}>

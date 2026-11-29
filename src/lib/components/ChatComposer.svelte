@@ -167,7 +167,7 @@
   }
 </script>
 
-<div class="mx-3 mb-3 shrink-0 rounded-xl border border-line bg-field p-2 focus-within:border-accent/70 focus-within:ring-3 focus-within:ring-accent/15 motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150">
+<div class="mx-3 mb-3 shrink-0 rounded-xl border border-rule bg-field p-2 focus-within:border-accent focus-within:ring-1 focus-within:ring-accent motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150">
   <ChatScope sources={scope} disabled={disabled} onchange={setScope}>
     {#each skills as name (name)}
       {@const applies = appliesTo(name, skillEngines)}

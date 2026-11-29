@@ -107,7 +107,7 @@
     <p class="rounded-lg bg-warn-soft px-3 py-2 text-sm leading-relaxed text-warn">{problem}</p>
   {/if}
   {@render notes?.()}
-  <pre class="overflow-x-auto rounded-lg bg-sunken px-3 py-2 font-mono text-sm whitespace-pre-wrap {statement ? 'text-ink' : 'text-faint'}">{statement || preview}</pre>
+  <pre class="overflow-x-auto rounded-md border border-rule bg-sunken px-3 py-2 font-mono text-sm whitespace-pre-wrap {statement ? 'text-ink' : 'text-faint'}">{statement || preview}</pre>
 
   {#if prod}
     <ProdAck bind:checked={ack}>I want to change <b class="font-mono">{displayName(table)}</b>.</ProdAck>

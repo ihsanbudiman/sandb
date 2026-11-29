@@ -167,7 +167,7 @@
 
   <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     <header class="flex h-sub-toolbar shrink-0 items-center gap-2 border-b border-line px-3">
-      <h2 class="text-sm font-semibold">{sections.find((s) => s.id === section)?.label}</h2>
+      <h2 class="eyebrow text-muted">{sections.find((s) => s.id === section)?.label}</h2>
       <div class="min-w-0 flex-1"></div>
       {#if editable && !error && columns}
         {#if mongo && section === 'validator'}
@@ -234,7 +234,7 @@
     {:else if mongo && section === 'indexes'}
       <table class="w-full border-separate border-spacing-0 text-sm">
         <thead class="sticky top-0 z-sticky bg-surface text-left">
-          <tr class="th [&>th]:h-8 [&>th]:border-b [&>th]:border-line [&>th]:px-3 [&>th]:font-medium [&>th]:whitespace-nowrap">
+          <tr class="th [&>th]:h-8 [&>th]:border-b [&>th]:border-rule [&>th]:px-3 [&>th]:font-normal [&>th]:whitespace-nowrap">
             <th>Name</th><th>Keys</th><th>Flags</th><th>Type</th><th>Definition</th>{#if dropCol}<th></th>{/if}
           </tr>
         </thead>
@@ -243,7 +243,7 @@
             {@const m = x.mongo}
             {@const flags = [x.unique ? 'unique' : '', m?.sparse ? 'sparse' : '', m?.hidden ? 'hidden' : '', m?.ttlSeconds !== undefined ? `TTL ${m.ttlSeconds}s` : '', m?.partialFilter ? 'partial' : ''].filter(Boolean)}
             <tr class="group">
-              <td class="font-medium text-ink">{x.name}{#if x.primary} <span class="tag ml-1 text-accent">PK</span>{/if}</td>
+              <td class="font-mono font-semibold text-ink">{x.name}{#if x.primary} <span class="tag ml-1 text-accent">PK</span>{/if}</td>
               <td class="font-mono">{m?.keys ?? x.columns.join(', ')}</td>
               <td class="text-muted">{flags.join(', ') || '—'}</td>
               <td class="text-muted">{x.method ?? '—'}</td>
@@ -265,17 +265,17 @@
       {#if n !== undefined}<div class="flex h-8 items-center border-b border-line px-3 text-sm text-faint">Fields from a sample of {n} document{n === 1 ? '' : 's'}</div>{/if}
       <table class="w-full border-separate border-spacing-0 text-sm">
         <thead class="sticky top-0 z-sticky bg-surface text-left">
-          <tr class="th [&>th]:h-8 [&>th]:border-b [&>th]:border-line [&>th]:px-3 [&>th]:font-medium [&>th]:whitespace-nowrap">
-            <th class="w-10">#</th><th>Field</th><th>Type</th><th>In documents</th><th>Key</th>
+          <tr class="th [&>th]:h-8 [&>th]:border-b [&>th]:border-rule [&>th]:px-3 [&>th]:font-normal [&>th]:whitespace-nowrap">
+            <th class="w-10">#</th><th>Field</th><th>Type</th><th class="text-right">In documents</th><th>Key</th>
           </tr>
         </thead>
         <tbody class="[&_td]:h-8 [&_td]:border-b [&_td]:border-line/60 [&_td]:px-3 [&_td]:whitespace-nowrap [&_tr:hover]:bg-hover">
           {#each columns ?? [] as c, i (c.name)}
             <tr>
-              <td class="text-faint tabular-nums">{i + 1}</td>
-              <td class="font-medium text-ink">{c.name}</td>
-              <td class="font-mono text-muted">{c.dataType}</td>
-              <td class="text-muted tabular-nums">{c.frequency === undefined ? '' : `${Math.round(c.frequency * 100)}%`}</td>
+              <td class="font-mono text-2xs text-faint tabular-nums">{i + 1}</td>
+              <td class="font-mono font-semibold text-ink">{c.name}</td>
+              <td class="font-mono text-2xs text-faint">{c.dataType}</td>
+              <td class="text-right font-mono text-muted tabular-nums">{c.frequency === undefined ? '' : `${Math.round(c.frequency * 100)}%`}</td>
               <td>{#if c.isPk}<span class="tag text-accent"><KeyRound size={12} /> _id</span>{/if}</td>
             </tr>
           {:else}<tr><td colspan="5">{@render empty(n === undefined ? 'No documents' : 'No fields')}</td></tr>{/each}
@@ -286,7 +286,7 @@
     {:else}
       <table class="w-full border-separate border-spacing-0 text-sm">
         <thead class="sticky top-0 z-sticky bg-surface text-left">
-          <tr class="th [&>th]:h-8 [&>th]:border-b [&>th]:border-line [&>th]:px-3 [&>th]:font-medium [&>th]:whitespace-nowrap">
+          <tr class="th [&>th]:h-8 [&>th]:border-b [&>th]:border-rule [&>th]:px-3 [&>th]:font-normal [&>th]:whitespace-nowrap">
             {#if section === 'columns'}
               <th class="w-10">#</th><th>Name</th><th>Type</th><th>Not null</th><th>Default</th><th>Key</th>{#if dropCol}<th></th>{/if}
             {:else if section === 'constraints'}
@@ -302,9 +302,9 @@
           {#if section === 'columns'}
             {#each columns ?? [] as c, i (c.name)}
               <tr class="group">
-                <td class="text-faint tabular-nums">{i + 1}</td>
-                <td class="font-medium text-ink">{c.name}</td>
-                <td class="font-mono text-muted">{c.dataType}</td>
+                <td class="font-mono text-2xs text-faint tabular-nums">{i + 1}</td>
+                <td class="font-mono font-semibold text-ink">{c.name}</td>
+                <td class="font-mono text-2xs text-faint">{c.dataType}</td>
                 <td>{c.nullable ? '' : '✓'}</td>
                 <td class="font-mono text-muted">{c.default ?? ''}</td>
                 <td>{#if c.isPk}<span class="tag text-accent"><KeyRound size={12} /> PK{c.pkOrdinal && c.pkOrdinal > 1 ? ` ${c.pkOrdinal}` : ''}</span>{/if}</td>
@@ -314,7 +314,7 @@
           {:else if section === 'constraints'}
             {#each info?.constraints ?? [] as c (c.name)}
               <tr class="group">
-                <td class="font-medium text-ink">{c.name}</td>
+                <td class="font-mono font-semibold text-ink">{c.name}</td>
                 <td><span class="tag">{c.kind === 'primary' ? 'PRIMARY KEY' : c.kind.toUpperCase()}</span></td>
                 <td class="font-mono">{c.columns.join(', ')}</td>
                 <td class="font-mono text-muted">{c.definition ?? ''}</td>
@@ -327,9 +327,9 @@
           {:else if section === 'foreignKeys'}
             {#each info?.foreignKeys ?? [] as f (f.name)}
               <tr class="group">
-                <td class="font-medium text-ink">{f.name}</td>
+                <td class="font-mono font-semibold text-ink">{f.name}</td>
                 <td class="font-mono">{f.columns.join(', ')}</td>
-                <td>{fkTarget(f.refSchema, f.refTable)}</td>
+                <td class="font-mono">{fkTarget(f.refSchema, f.refTable)}</td>
                 <td class="font-mono">{f.refColumns.join(', ')}</td>
                 <td class="text-muted">{rule(f.onUpdate)}</td>
                 <td class="text-muted">{rule(f.onDelete)}</td>
@@ -339,8 +339,8 @@
           {:else if section === 'references'}
             {#each info?.references ?? [] as f (`${f.schema}.${f.table}.${f.name}`)}
               <tr>
-                <td class="font-medium text-ink">{f.name}</td>
-                <td>{fkTarget(f.schema, f.table)}</td>
+                <td class="font-mono font-semibold text-ink">{f.name}</td>
+                <td class="font-mono">{fkTarget(f.schema, f.table)}</td>
                 <td class="font-mono">{f.columns.join(', ')}</td>
                 <td class="font-mono">{f.refColumns.join(', ')}</td>
                 <td class="text-muted">{rule(f.onUpdate)}</td>
@@ -350,7 +350,7 @@
           {:else}
             {#each info?.indexes ?? [] as x (x.name)}
               <tr class="group">
-                <td class="font-medium text-ink">{x.name}{#if x.primary} <span class="tag ml-1 text-accent">PK</span>{/if}</td>
+                <td class="font-mono font-semibold text-ink">{x.name}{#if x.primary} <span class="tag ml-1 text-accent">PK</span>{/if}</td>
                 <td class="font-mono">{x.columns.join(', ')}</td>
                 <td>{x.unique ? '✓' : ''}</td>
                 <td class="text-muted">{x.method ?? ''}</td>

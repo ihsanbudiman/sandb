@@ -108,10 +108,10 @@
       {@const s = sel}
       {@const conn = connOfTask(s)}
       <!-- Detail -->
-      <div class="mx-auto max-w-[56rem] space-y-4 px-6 py-4">
+      <div class="mx-auto max-w-[56rem] px-6 py-4">
         <button type="button" class="btn btn-sm btn-ghost -ml-2" bind:this={allSchedulesButton} onclick={() => void showAllSchedules(s.id)}><ChevronLeft size={12} /> All schedules</button>
 
-        <div class="card p-4">
+        <div class="mt-1 border-b border-line pb-4">
           <div class="flex items-center gap-2.5">
             {#if s.task.kind === 'query'}<Database size={15} class="shrink-0 text-faint" />{:else}<Sparkles size={15} class="shrink-0 text-faint" />{/if}
             <h2 class="min-w-0 truncate text-lg font-semibold">{s.name}</h2>
@@ -158,19 +158,19 @@
           </div>
         </div>
 
-        <section>
-          <h3 class="label mb-1.5">Task</h3>
+        <section class="border-b border-line py-4">
+          <h3 class="eyebrow mb-2 text-muted">Task</h3>
           {#if s.task.kind === 'query'}
-            <div class="card p-3.5">
+            <div>
               {#if conn}
                 <TargetBadge bare {conn} name={targetLabel(s, conn)} />
               {:else}
                 <p class="text-sm text-danger">The connection no longer exists.</p>
               {/if}
-              <pre class="mt-2 max-h-64 overflow-auto rounded-md bg-sunken px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink">{@html sqlHtml(s.task.sql, conn?.engine)}</pre>
+              <pre class="mt-2 max-h-64 overflow-auto rounded-md border border-rule bg-sunken px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink">{@html sqlHtml(s.task.sql, conn?.engine)}</pre>
             </div>
           {:else}
-            <div class="card p-3.5">
+            <div>
               <div class="flex flex-wrap items-center gap-1.5">
                 {#each s.task.sources as src, i (i)}
                   {@const c = connOf(src)}
@@ -180,40 +180,40 @@
                   <span class="tag text-accent">{skillTitle(k)}</span>
                 {/each}
               </div>
-              <pre class="mt-2 max-h-64 overflow-auto rounded-md bg-sunken px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-ink">{s.task.prompt}</pre>
+              <pre class="mt-2 max-h-64 overflow-auto rounded-md border border-rule bg-sunken px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-ink">{s.task.prompt}</pre>
             </div>
           {/if}
         </section>
 
-        <section>
-          <h3 class="label mb-1.5">Runs</h3>
-          <div class="card overflow-hidden">
+        <section class="py-4">
+          <h3 class="eyebrow mb-2 text-muted">Runs</h3>
+          <div class="divide-y divide-line border-y border-rule">
             {#if running}
-              <div class="flex items-center gap-2.5 px-3 py-2 text-sm text-muted">
+              <div class="flex items-center gap-2.5 px-2 py-2 text-sm text-muted">
                 <LoaderCircle size={12} class="shrink-0 text-accent motion-safe:animate-spin" />
-                <span class="w-[104px] shrink-0 tabular-nums">{formatWhen(schedules.running!.started)}</span>
+                <span class="w-[104px] shrink-0 font-mono text-xs tabular-nums">{formatWhen(schedules.running!.started)}</span>
                 <span class="min-w-0 flex-1 truncate">Running…</span>
-                <span class="shrink-0 text-right text-xs text-faint tabular-nums">{elapsed} s</span>
+                <span class="shrink-0 text-right font-mono text-xs text-faint tabular-nums">{elapsed} s</span>
               </div>
             {/if}
-            {#each s.runs as r, ri (r.id)}
+            {#each s.runs as r (r.id)}
               {@const on = selRun?.id === r.id}
-              <button type="button" class="focus-ring flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm focus-visible:-outline-offset-2 {on ? 'bg-hover' : 'hover:bg-hover'} {running || ri > 0 ? 'border-t border-line/60' : ''}" aria-pressed={on} onclick={() => (pick = r.id)}>
+              <button type="button" class="focus-ring flex w-full cursor-pointer items-center gap-2.5 px-2 py-2 text-left text-sm focus-visible:-outline-offset-2 {on ? 'bg-active' : 'hover:bg-hover'}" aria-pressed={on} onclick={() => (pick = r.id)}>
                 <span class="size-1.5 shrink-0 rounded-full {STATUS[r.status].dot}" aria-hidden="true"></span>
                 <span class="sr-only">{r.status}: </span>
-                <span class="w-[104px] shrink-0 text-faint tabular-nums">{formatWhen(r.started)}</span>
+                <span class="w-[104px] shrink-0 font-mono text-xs text-faint tabular-nums">{formatWhen(r.started)}</span>
                 <span class="tag shrink-0">{TRIGGER[r.trigger]}</span>
                 <span class="min-w-0 flex-1 truncate {STATUS[r.status].text}" title={r.message}>{r.message}</span>
-                <span class="shrink-0 text-right text-xs text-faint tabular-nums">{duration(r.ended - r.started)}</span>
+                <span class="shrink-0 text-right font-mono text-xs text-faint tabular-nums">{duration(r.ended - r.started)}</span>
               </button>
             {/each}
             {#if !running && s.runs.length === 0}
               <EmptyState title="No runs yet" hint="Run now to try it." />
             {/if}
-            {#if selRun}
-              <div class="border-t border-line px-3.5 py-3.5"><ScheduleRunOutput run={selRun} schedule={s} /></div>
-            {/if}
           </div>
+          {#if selRun}
+            <div class="mt-3"><ScheduleRunOutput run={selRun} schedule={s} /></div>
+          {/if}
         </section>
       </div>
     {:else if schedules.list.length === 0}
@@ -226,10 +226,9 @@
     {:else}
       <!-- Overview -->
       <div class="@container mx-auto max-w-[56rem] px-6 py-4">
-        <div class="overflow-hidden rounded-lg border border-line bg-surface">
           <table class="w-full table-fixed border-separate border-spacing-0 text-sm">
-            <thead class="bg-sunken">
-              <tr class="text-left [&>th]:border-b [&>th]:border-line">
+            <thead>
+              <tr class="text-left [&>th]:border-b [&>th]:border-rule">
                 <th scope="col" class="th w-[27%] truncate py-2 pr-2 pl-3 @[46rem]:w-[21%]">Name</th>
                 <th scope="col" class="th truncate px-2 py-2">Target</th>
                 <th scope="col" class="th hidden w-[152px] truncate px-2 py-2 @[31rem]:table-cell">Schedule</th>
@@ -272,9 +271,9 @@
                       <span class="block truncate text-muted" title={sources.join(', ')}>{sources.length === 1 ? sources[0] : `${sources.length} databases`}</span>
                     {/if}
                   </td>
-                  <td class="hidden truncate px-2 align-middle text-muted tabular-nums @[31rem]:table-cell" title={cadence}>{cadence}</td>
-                  <td class="hidden truncate px-2 align-middle text-muted tabular-nums @[46rem]:table-cell" title={next}>{next}</td>
-                  <td class="px-2 align-middle tabular-nums" title={last ? `${lastTime} · ${last.message}` : 'No runs yet'}>
+                  <td class="hidden truncate px-2 align-middle font-mono text-xs text-muted tabular-nums @[31rem]:table-cell" title={cadence}>{cadence}</td>
+                  <td class="hidden truncate px-2 align-middle font-mono text-xs text-muted tabular-nums @[46rem]:table-cell" title={next}>{next}</td>
+                  <td class="px-2 align-middle font-mono text-xs tabular-nums" title={last ? `${lastTime} · ${last.message}` : 'No runs yet'}>
                     {#if last}
                       <span class="flex items-center gap-1.5">
                         <span class="size-1.5 shrink-0 rounded-full {STATUS[last.status].dot}" aria-hidden="true"></span>
@@ -292,7 +291,6 @@
               {/each}
             </tbody>
           </table>
-        </div>
       </div>
     {/if}
   </div>

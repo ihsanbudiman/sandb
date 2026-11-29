@@ -478,7 +478,7 @@
   onpointercancel={() => (drag = null)}
 />
 
-<div class="label flex h-7 items-center px-2">
+<div class="eyebrow flex h-7 items-center px-2 text-muted">
   <span class="flex-1">Connections</span>
   <span class="mr-1.5 tabular-nums text-faint">{db.connections.length}</span>
   <button class="focus-ring grid size-5 place-items-center rounded text-faint hover:bg-hover hover:text-ink" title="New connection" aria-label="New connection" onclick={onnew}><Plus size={13} /></button>
@@ -497,7 +497,7 @@
     {#if drag?.on && drag.to === i}<div class="pointer-events-none absolute inset-x-1 -top-px z-sticky h-0.5 rounded-full bg-accent" aria-hidden="true"></div>{/if}
     <!-- detail > 1: the 2nd click of a double-click must not collapse the row again. -->
     <button
-      class="nav-item {isActive ? 'font-medium text-ink' : ''} {menuOn ? 'bg-active hover:bg-active' : ''} {drag?.on ? 'cursor-grabbing' : ''}"
+      class="nav-item {isActive ? 'font-medium text-ink' : ''} {menuOn ? 'bg-active pr-7 hover:bg-active' : 'group-focus-within:pr-7 group-hover:pr-7'} {drag?.on ? 'cursor-grabbing' : ''}"
       style={pad(0)}
       title="{c.name} · {c.version} · Environment: {environmentLabel(c)}{canWrite(c) ? '' : ' · read-only'} · Drag or Alt+↑/↓ to reorder"
       aria-expanded={!!open[c.id]}
@@ -510,8 +510,8 @@
       <EngineBadge engine={c.engine} />
       <span class="min-w-0 flex-1 truncate">{c.name}</span>
       <span class="sr-only">{environmentLabel(c)}{c.env === 'production' ? ', protected writes' : ''}{canWrite(c) ? '' : ', read-only'}</span>
-      <!-- Hidden on hover: the actions button covers that corner. The row title and the sr-only text above carry the same facts. -->
-      <span aria-hidden="true" class="flex shrink-0 items-center gap-2 {menuOn ? 'invisible' : 'group-focus-within:invisible group-hover:invisible'}">
+      <!-- Stays on hover: the row gets right padding (pr-7 above), so the badge moves left of the actions button. -->
+      <span aria-hidden="true" class="flex shrink-0 items-center gap-2">
         {#if !canWrite(c)}<Lock size={12} class="text-faint" aria-hidden="true" />{/if}
         <EnvironmentBadge conn={c} compact />
       </span>
