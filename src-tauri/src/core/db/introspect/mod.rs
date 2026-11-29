@@ -10,12 +10,31 @@ use crate::core::connections::Connection;
 use crate::core::db::ctx::Ctx;
 use crate::core::db::pool::DbPool;
 use crate::core::engine::SqlEngine;
-use crate::core::error::AppError;
+use std::future::Future;
+
+use crate::core::error::{AppError, ErrorCode};
 use crate::core::result::{
     ColumnInfo, ConstraintInfo, ConstraintKind, ForeignKeyInfo, IndexInfo, SNAPSHOT_MAX_COLUMNS,
     SNAPSHOT_MAX_TABLES, SchemaSnapshot, SnapRow, SnapTable, TableInfo, TableKind, TableProperties,
     fold_runs, group_snapshot, not_found_table,
 };
+
+/// Concurrent catalog reads queue for a second pooled connection. Accounts limited to one server
+/// connection can wait out the pool timeout there, so that one case falls back to the old serial order.
+async fn join2_or_sequential<A, B, T, U>(
+    first: impl Fn() -> A,
+    second: impl Fn() -> B,
+) -> Result<(T, U), AppError>
+where
+    A: Future<Output = Result<T, AppError>>,
+    B: Future<Output = Result<U, AppError>>,
+{
+    match tokio::try_join!(first(), second()) {
+        Ok(pair) => Ok(pair),
+        Err(e) if e.code == ErrorCode::Timeout => Ok((first().await?, second().await?)),
+        Err(e) => Err(e),
+    }
+}
 
 /// Databases the user can open. SQLite has exactly one: `main`.
 pub async fn list_databases(ctx: &Ctx<'_>, conn: &Connection) -> Result<Vec<String>, AppError> {
@@ -98,12 +117,19 @@ pub async fn schema_snapshot(
     // Table names and columns are independent catalog reads; run them together so a remote
     // database pays one round-trip window instead of two.
     let (tables, rows) = match ctx.pool_for(conn, Some(database))? {
-        DbPool::Pg(p) => tokio::try_join!(pg::snapshot_tables(&p), pg::snapshot(&p))?,
-        DbPool::MySql(p) => tokio::try_join!(
-            mysql::snapshot_tables(&p, database),
-            mysql::snapshot(&p, database)
-        )?,
-        DbPool::Sqlite(p) => tokio::try_join!(sqlite::snapshot_tables(&p), sqlite::snapshot(&p))?,
+        DbPool::Pg(p) => {
+            join2_or_sequential(|| pg::snapshot_tables(&p), || pg::snapshot(&p)).await?
+        }
+        DbPool::MySql(p) => {
+            join2_or_sequential(
+                || mysql::snapshot_tables(&p, database),
+                || mysql::snapshot(&p, database),
+            )
+            .await?
+        }
+        DbPool::Sqlite(p) => {
+            join2_or_sequential(|| sqlite::snapshot_tables(&p), || sqlite::snapshot(&p)).await?
+        }
     };
     let db = if engine == SqlEngine::Sqlite {
         "main".to_string()

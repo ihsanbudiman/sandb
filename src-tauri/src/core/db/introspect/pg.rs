@@ -1,5 +1,7 @@
 //! PostgreSQL catalogs. Text casts keep decoding independent of catalog column types.
 
+use std::future::Future;
+
 use sqlx::PgPool;
 use sqlx::postgres::types::Oid;
 
@@ -8,6 +10,25 @@ use super::{
     SNAPSHOT_MAX_TABLES, SnapRow, SnapTable, TableInfo, TableKind, TableProperties,
 };
 use crate::core::error::AppError;
+
+/// Accounts limited to one server connection cannot hold the concurrent catalog reads at once;
+/// when the second acquire times out, retry them in the old serial order.
+async fn join3_or_sequential<A, B, C, T, U, V>(
+    first: impl Fn() -> A,
+    second: impl Fn() -> B,
+    third: impl Fn() -> C,
+) -> Result<(T, U, V), sqlx::Error>
+where
+    A: Future<Output = Result<T, sqlx::Error>>,
+    B: Future<Output = Result<U, sqlx::Error>>,
+    C: Future<Output = Result<V, sqlx::Error>>,
+{
+    match tokio::try_join!(first(), second(), third()) {
+        Ok(out) => Ok(out),
+        Err(sqlx::Error::PoolTimedOut) => Ok((first().await?, second().await?, third().await?)),
+        Err(e) => Err(e),
+    }
+}
 
 const SYSTEM_SCHEMAS: &str = "n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') \
     AND n.nspname NOT LIKE 'pg\\_temp\\_%' AND n.nspname NOT LIKE 'pg\\_toast\\_temp\\_%'";
@@ -158,7 +179,7 @@ pub async fn properties(
     };
 
     // Indexes, constraints and foreign keys are independent catalog reads on the same object.
-    let (indexes, constraints, fks): (Vec<IndexRow>, Vec<ConstraintRow>, Vec<ForeignKeyRow>) = tokio::try_join!(
+    let indexes = || {
         sqlx::query_as(
             "SELECT ic.relname::text, i.indisunique, i.indisprimary, am.amname::text, \
            pg_get_indexdef(i.indexrelid), \
@@ -175,7 +196,9 @@ pub async fn properties(
          ORDER BY i.indisprimary DESC, ic.relname",
         )
         .bind(oid)
-        .fetch_all(p),
+        .fetch_all(p)
+    };
+    let constraints = || {
         sqlx::query_as(
             "SELECT co.conname::text, co.contype::text, \
            ARRAY(SELECT a.attname::text \
@@ -189,7 +212,9 @@ pub async fn properties(
            co.conname",
         )
         .bind(oid)
-        .fetch_all(p),
+        .fetch_all(p)
+    };
+    let fks = || {
         sqlx::query_as(
             "SELECT co.conname::text, n.nspname::text, c.relname::text, \
            ARRAY(SELECT a.attname::text \
@@ -213,7 +238,9 @@ pub async fn properties(
         )
         .bind(oid)
         .fetch_all(p)
-    )?;
+    };
+    let (indexes, constraints, fks): (Vec<IndexRow>, Vec<ConstraintRow>, Vec<ForeignKeyRow>) =
+        join3_or_sequential(indexes, constraints, fks).await?;
 
     let mut props = TableProperties {
         indexes: indexes
