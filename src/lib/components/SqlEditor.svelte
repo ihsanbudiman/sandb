@@ -244,7 +244,7 @@
     insert(text: string): void;
     selectAll(): void;
     /** Formats the selection, or all the text when nothing is selected, as one undo step. */
-    format(): void;
+    format(): Promise<void>;
     /** A right-click outside the selection puts the cursor there, so "statement at cursor" is the clicked one. */
     pointAt(x: number, y: number): void;
     /**
@@ -277,12 +277,15 @@
    * formatted selection stays selected. Throws when the text cannot be read (unbalanced brackets,
    * an unclosed string, SQL that the formatter does not know).
    */
-  function format() {
+  async function format() {
     if (!view || dialect === 'redis') return;
+    const doc = view.state.doc;
     const r = view.state.selection.main;
-    const [from, to] = r.empty ? [0, view.state.doc.length] : [r.from, r.to];
+    const [from, to] = r.empty ? [0, doc.length] : [r.from, r.to];
     const text = view.state.sliceDoc(from, to);
-    const out = sqlDialect ? formatSql(text, sqlDialect) : formatMongo(text);
+    const out = sqlDialect ? await formatSql(text, sqlDialect) : formatMongo(text);
+    // The formatter chunk can load after the user types again; never replace newer text.
+    if (view.state.doc !== doc) return;
     if (out !== text) view.dispatch({ changes: { from, to, insert: out }, selection: r.empty ? undefined : { anchor: from, head: from + out.length }, scrollIntoView: true });
     view.focus();
   }

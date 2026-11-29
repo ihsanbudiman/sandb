@@ -2,7 +2,7 @@
   import EnvironmentBadge from './lib/components/EnvironmentBadge.svelte';
   import { Database, Search, Settings, ScrollText, Sun, Moon, Plus, Sparkles, PanelRight, PanelLeft, CircleArrowUp, PanelBottom, CalendarClock } from '@lucide/svelte';
   import { FileCode, Play, Square, X, LoaderCircle, Check, Undo2, ListOrdered, FileUp, Scissors, Copy, ClipboardPaste, ChevronUp, ChevronDown, Table2, Eye, ScanEye, RotateCw, Save, CopyPlus, WandSparkles, Pencil } from '@lucide/svelte';
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, type Component } from 'svelte';
   import { fade } from 'svelte/transition';
   import { canWrite, db, engines, duplicateDraft, isRedis, isSql, sameSource, sameTarget, setAiWrite, dbOf, defaultDb, type Conn } from './lib/connections.svelte';
   import { ui } from './lib/state.svelte';
@@ -35,23 +35,36 @@
   import ResultsGrid from './lib/components/ResultsGrid.svelte';
   import ChatPanel from './lib/components/ChatPanel.svelte';
   import SafeguardDialog from './lib/components/SafeguardDialog.svelte';
-  import SettingsPage from './lib/components/SettingsPage.svelte';
-  import AuditPage from './lib/components/AuditPage.svelte';
   import CommandPalette, { type PaletteTable } from './lib/components/CommandPalette.svelte';
   import DeleteConnectionDialog from './lib/components/DeleteConnectionDialog.svelte';
   import TargetBar from './lib/components/TargetBar.svelte';
   import TableProperties from './lib/components/TableProperties.svelte';
   import TableFilterBar from './lib/components/TableFilterBar.svelte';
   import SavedQueries from './lib/components/SavedQueries.svelte';
-  import SchedulerPage from './lib/components/SchedulerPage.svelte';
   import RedisKeyDialog from './lib/components/RedisKeyDialog.svelte';
   import SaveQueryDialog from './lib/components/SaveQueryDialog.svelte';
   import NoticeToast from './lib/components/NoticeToast.svelte';
-  import WhatsNewDialog from './lib/components/WhatsNewDialog.svelte';
   import AskHost from './lib/components/AskHost.svelte';
   import GridToolbar from './lib/components/GridToolbar.svelte';
   import Menu from './lib/components/ui/Menu.svelte';
-  import { updates, checkForUpdates, showWhatsNew } from './lib/updates.svelte';
+  import { updates, whatsNew, checkForUpdates, showWhatsNew } from './lib/updates.svelte';
+
+  // Startup renders the query workspace first; secondary pages and the assistant arrive as chunks.
+  let SettingsPage = $state<Component<any>>();
+  let AuditPage = $state<Component<any>>();
+  let SchedulerPage = $state<Component<any>>();
+  let WhatsNewDialog = $state<Component<any>>();
+
+  function loadPage(page: string) {
+    if (page === 'settings' && !SettingsPage) void import('./lib/components/SettingsPage.svelte').then((m) => (SettingsPage = m.default));
+    if (page === 'audit' && !AuditPage) void import('./lib/components/AuditPage.svelte').then((m) => (AuditPage = m.default));
+    if (page === 'scheduler' && !SchedulerPage) void import('./lib/components/SchedulerPage.svelte').then((m) => (SchedulerPage = m.default));
+  }
+
+  $effect(() => loadPage(ui.page));
+  $effect(() => {
+    if (whatsNew.releases.length && !WhatsNewDialog) void import('./lib/components/WhatsNewDialog.svelte').then((m) => (WhatsNewDialog = m.default));
+  });
 
   // The overlay title bar puts the macOS window buttons over the top-left corner.
   const inset = api.capabilities.windowEffects && /Mac/.test(navigator.userAgent);
@@ -446,9 +459,9 @@
     if (cut) editor?.commands().insert('');
   }
 
-  function formatQuery() {
+  async function formatQuery() {
     try {
-      editor?.commands().format();
+      await editor?.commands().format();
     } catch (e) {
       notify(false, `Cannot format: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -1152,10 +1165,10 @@
       {#key ui.page}
         <div class="absolute inset-0 bg-surface" transition:fade|global={{ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150 }} onoutrostart={(e) => (e.currentTarget.inert = true)} onintrostart={(e) => (e.currentTarget.inert = false)}>
           {#if ui.page === 'settings'}
-            <SettingsPage onEnableWrites={enableWrites} />
+            {#if SettingsPage}<SettingsPage onEnableWrites={enableWrites} />{/if}
           {:else if ui.page === 'audit'}
-            <AuditPage />
-          {:else}
+            {#if AuditPage}<AuditPage />{/if}
+          {:else if SchedulerPage}
             <SchedulerPage />
           {/if}
         </div>
@@ -1204,7 +1217,7 @@
   </Menu>
 {/if}
 <ConnectionDialog bind:open={overlays.connection} conn={connEdit} canswitch={canSwitch} canupdate={canUpdate} onsaved={openFirstTable} onedited={connEdited} />
-<WhatsNewDialog />
+{#if WhatsNewDialog}<WhatsNewDialog />{/if}
 <CommandPalette
   bind:open={overlays.palette}
   tables={paletteTables}

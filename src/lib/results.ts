@@ -1,4 +1,4 @@
-import type { BytesValue, Cell, QueryResult, QueryRun, Schema, SchemaSnapshot, StatementResult } from './api';
+import type { BytesValue, Cell, QueryResult, QueryRun, Row, Schema, SchemaSnapshot, StatementResult } from './api';
 import { MAX_LIMIT, PREVIEW_BYTES } from './api/generated/constants';
 import { tableLabel } from './tableId';
 import { isNow } from './sql/value';
@@ -138,7 +138,14 @@ function uniqueNames(names: string[]) {
 
 function rowResult(s: StatementResult, database: string): QueryResult {
   const columns = uniqueNames(s.columns.map((c) => c.name));
-  const rows = s.rows.map((r) => Object.fromEntries(columns.map((c, i) => [c, r[i] as Cell])));
+  // One tight loop: `Object.fromEntries(columns.map(...))` allocates a second key/value array for every row.
+  const rows = new Array<Row>(s.rows.length);
+  for (let i = 0; i < s.rows.length; i++) {
+    const source = s.rows[i];
+    const row: Row = {};
+    for (let j = 0; j < columns.length; j++) row[columns[j]] = source[j] as Cell;
+    rows[i] = row;
+  }
   return {
     columns,
     types: s.columns.map((c) => c.dataType),

@@ -7,6 +7,7 @@ mod pg;
 mod sqlite;
 
 use crate::core::connections::Connection;
+use crate::core::db::ctx::Ctx;
 use crate::core::db::pool::DbPool;
 use crate::core::engine::SqlEngine;
 use crate::core::error::AppError;
@@ -15,13 +16,9 @@ use crate::core::result::{
     SNAPSHOT_MAX_TABLES, SchemaSnapshot, SnapRow, SnapTable, TableInfo, TableKind, TableProperties,
     fold_runs, group_snapshot, not_found_table,
 };
-use crate::core::db::ctx::Ctx;
 
 /// Databases the user can open. SQLite has exactly one: `main`.
-pub async fn list_databases(
-    ctx: &Ctx<'_>,
-    conn: &Connection,
-) -> Result<Vec<String>, AppError> {
+pub async fn list_databases(ctx: &Ctx<'_>, conn: &Connection) -> Result<Vec<String>, AppError> {
     // PG and MySQL list databases from the connection's own database.
     match ctx.pool_for(conn, None)? {
         DbPool::Pg(p) => pg::databases(&p).await,
@@ -98,16 +95,15 @@ pub async fn schema_snapshot(
     engine: SqlEngine,
     database: &str,
 ) -> Result<SchemaSnapshot, AppError> {
+    // Table names and columns are independent catalog reads; run them together so a remote
+    // database pays one round-trip window instead of two.
     let (tables, rows) = match ctx.pool_for(conn, Some(database))? {
-        DbPool::Pg(p) => (pg::snapshot_tables(&p).await?, pg::snapshot(&p).await?),
-        DbPool::MySql(p) => (
-            mysql::snapshot_tables(&p, database).await?,
-            mysql::snapshot(&p, database).await?,
-        ),
-        DbPool::Sqlite(p) => (
-            sqlite::snapshot_tables(&p).await?,
-            sqlite::snapshot(&p).await?,
-        ),
+        DbPool::Pg(p) => tokio::try_join!(pg::snapshot_tables(&p), pg::snapshot(&p))?,
+        DbPool::MySql(p) => tokio::try_join!(
+            mysql::snapshot_tables(&p, database),
+            mysql::snapshot(&p, database)
+        )?,
+        DbPool::Sqlite(p) => tokio::try_join!(sqlite::snapshot_tables(&p), sqlite::snapshot(&p))?,
     };
     let db = if engine == SqlEngine::Sqlite {
         "main".to_string()

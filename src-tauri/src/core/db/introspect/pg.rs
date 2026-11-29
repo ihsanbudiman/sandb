@@ -157,8 +157,10 @@ pub async fn properties(
         return Ok(None);
     };
 
-    let indexes: Vec<IndexRow> = sqlx::query_as(
-        "SELECT ic.relname::text, i.indisunique, i.indisprimary, am.amname::text, \
+    // Indexes, constraints and foreign keys are independent catalog reads on the same object.
+    let (indexes, constraints, fks): (Vec<IndexRow>, Vec<ConstraintRow>, Vec<ForeignKeyRow>) = tokio::try_join!(
+        sqlx::query_as(
+            "SELECT ic.relname::text, i.indisunique, i.indisprimary, am.amname::text, \
            pg_get_indexdef(i.indexrelid), \
            ARRAY(SELECT CASE WHEN k.attnum = 0 \
                    THEN pg_get_indexdef(i.indexrelid, k.ord::int, true) \
@@ -171,13 +173,11 @@ pub async fn properties(
          JOIN pg_am am ON am.oid = ic.relam \
          WHERE i.indrelid = $1 \
          ORDER BY i.indisprimary DESC, ic.relname",
-    )
-    .bind(oid)
-    .fetch_all(p)
-    .await?;
-
-    let constraints: Vec<ConstraintRow> = sqlx::query_as(
-        "SELECT co.conname::text, co.contype::text, \
+        )
+        .bind(oid)
+        .fetch_all(p),
+        sqlx::query_as(
+            "SELECT co.conname::text, co.contype::text, \
            ARRAY(SELECT a.attname::text \
                  FROM unnest(co.conkey) WITH ORDINALITY AS k(attnum, ord) \
                  JOIN pg_attribute a ON a.attrelid = co.conrelid AND a.attnum = k.attnum \
@@ -187,13 +187,11 @@ pub async fn properties(
          WHERE co.conrelid = $1 AND co.contype IN ('p', 'u', 'c', 'x') \
          ORDER BY CASE co.contype WHEN 'p' THEN 0 WHEN 'u' THEN 1 WHEN 'x' THEN 2 ELSE 3 END, \
            co.conname",
-    )
-    .bind(oid)
-    .fetch_all(p)
-    .await?;
-
-    let fks: Vec<ForeignKeyRow> = sqlx::query_as(
-        "SELECT co.conname::text, n.nspname::text, c.relname::text, \
+        )
+        .bind(oid)
+        .fetch_all(p),
+        sqlx::query_as(
+            "SELECT co.conname::text, n.nspname::text, c.relname::text, \
            ARRAY(SELECT a.attname::text \
                  FROM unnest(co.conkey) WITH ORDINALITY AS k(attnum, ord) \
                  JOIN pg_attribute a ON a.attrelid = co.conrelid AND a.attnum = k.attnum \
@@ -212,10 +210,10 @@ pub async fn properties(
          JOIN pg_namespace rn ON rn.oid = rc.relnamespace \
          WHERE co.contype = 'f' AND (co.conrelid = $1 OR co.confrelid = $1) \
          ORDER BY n.nspname, c.relname, co.conname",
-    )
-    .bind(oid)
-    .fetch_all(p)
-    .await?;
+        )
+        .bind(oid)
+        .fetch_all(p)
+    )?;
 
     let mut props = TableProperties {
         indexes: indexes
