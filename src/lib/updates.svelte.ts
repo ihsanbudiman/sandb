@@ -1,6 +1,6 @@
 import { version } from '../../package.json';
 import { api } from './api';
-import { releasesSince, type Release } from './changelog';
+import type { Release } from './changelog';
 import { tabs } from './tabs.svelte';
 import { settlePending } from './tx.svelte';
 
@@ -10,10 +10,11 @@ export const appVersion = version;
 const SEEN_KEY = 'sandb.version.seen';
 export const whatsNew = $state({ releases: [] as Release[] });
 
-export function showWhatsNew() {
+export async function showWhatsNew() {
   if (import.meta.env.DEV) return;
   const seen = localStorage.getItem(SEEN_KEY);
   if (seen === appVersion) return;
+  const { releasesSince } = await import('./changelog');
   whatsNew.releases = releasesSince(seen, appVersion);
   if (!whatsNew.releases.length) localStorage.setItem(SEEN_KEY, appVersion);
 }

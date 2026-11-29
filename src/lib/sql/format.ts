@@ -1,16 +1,15 @@
 /** SQL beautifier for the editor. */
 
-import { formatDialect, postgresql, mysql, sqlite } from 'sql-formatter';
 import { statementRanges, type SqlEngine } from './text';
-
-const dialects = { pg: postgresql, mysql, sqlite } as const;
 
 /**
  * The text with each statement formatted. The editor's split (a blank line also ends a statement)
  * cuts the text first, so statements that run apart stay apart; a blank line separates them in the
  * result. Keyword case stays as written. Throws when the formatter cannot read a statement.
  */
-export function formatSql(text: string, dialect: SqlEngine): string {
+export async function formatSql(text: string, dialect: SqlEngine): Promise<string> {
+  const { formatDialect, postgresql, mysql, sqlite } = await import('sql-formatter');
+  const dialects = { pg: postgresql, mysql, sqlite } as const;
   try {
     return statementRanges(text, dialect, true)
       .map(([from, to]) => text.slice(from, to).trim())

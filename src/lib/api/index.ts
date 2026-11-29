@@ -2,13 +2,11 @@ import { makeBackend, type Transport } from './backend';
 import type { Backend, Capabilities } from './types';
 import type { CommandName } from './generated/wire';
 import { tauriTransport } from './tauri';
-import { mockTransport } from './mock';
 
-// The bridge client is imported only behind the `import.meta.env.DEV` check, so a production build
-// drops it (and any bridge token) entirely.
-function bridgeTransport(): Transport {
+// The bridge and demo clients load on first use, so production startup does not parse either one.
+function lazyTransport(load: () => Promise<Transport>): Transport {
   let loaded: Promise<Transport> | undefined;
-  const transport = () => (loaded ??= import('./http').then((m) => m.httpTransport));
+  const transport = () => (loaded ??= load());
   return {
     async call<T>(name: CommandName, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
       return (await transport()).call<T>(name, args, headers);
@@ -17,6 +15,14 @@ function bridgeTransport(): Transport {
       return (await transport()).stream(name, args, onEvent);
     },
   };
+}
+
+function bridgeTransport(): Transport {
+  return lazyTransport(() => import('./http').then((m) => m.httpTransport));
+}
+
+function demoTransport(): Transport {
+  return lazyTransport(() => import('./mock').then((m) => m.mockTransport));
 }
 
 const desktop: Capabilities = {
@@ -68,7 +74,7 @@ function pick(): Backend {
     // Browser tests must prove they are on the isolated demo backend before they run SQL.
     document.documentElement.dataset.sandbBackend = 'mock';
   }
-  return makeBackend(mockTransport, demo);
+  return makeBackend(demoTransport(), demo);
 }
 
 export const api: Backend = pick();
