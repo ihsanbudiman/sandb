@@ -123,7 +123,7 @@
     border-radius: 4px;
     background: var(--c-active);
     padding: 1px 4px;
-    font-family: 'JetBrains Mono Variable', ui-monospace, monospace;
+    font-family: var(--font-mono);
     font-size: var(--text-xs);
   }
   .chat-markdown :global(pre) {

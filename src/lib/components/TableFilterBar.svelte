@@ -64,7 +64,7 @@
 </script>
 
 {#if engine === 'mongo'}
-  <form class="shrink-0 border-b border-line bg-sunken/45" onsubmit={(e) => { e.preventDefault(); applyMongo(); }}>
+  <form class="shrink-0 border-b border-line" onsubmit={(e) => { e.preventDefault(); applyMongo(); }}>
     <div class="flex min-h-sub-toolbar items-center gap-2 px-2 py-1">
       <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted"><ListFilter size={13} /> Filter</span>
       <MongoFilterInput bind:value={mongoFilter} fields={fields} invalid={!mongoValid} error={mongoValidation.valid ? '' : mongoValidation.error} onapply={applyMongo} />
@@ -73,7 +73,7 @@
     </div>
   </form>
 {:else}
-<form class="shrink-0 border-b border-line bg-sunken/45" onsubmit={(e) => { e.preventDefault(); onapply(); }}>
+<form class="shrink-0 border-b border-line" onsubmit={(e) => { e.preventDefault(); onapply(); }}>
   <div class="flex h-sub-toolbar items-center gap-2 px-2">
     {#if !editing && !filters.length}
       <button class="btn btn-sm btn-ghost" type="button" disabled={!columns.length || loading} onclick={addFilter}>
@@ -96,7 +96,7 @@
         <div class="grid grid-cols-[minmax(5.5rem,0.9fr)_minmax(5.5rem,0.9fr)_minmax(4rem,1.2fr)_1.75rem] items-center gap-1.5">
           <div class="flex min-w-0 items-center gap-1.5">
             <span class="w-8 shrink-0 text-right text-2xs font-medium text-faint">{i ? 'AND' : 'WHERE'}</span>
-            <select class="input input-sm min-w-0 flex-1" aria-label="Filter column" value={filter.column} onchange={(e) => setColumn(filter, e.currentTarget.value)}>
+            <select class="input input-sm select-native min-w-0 flex-1" aria-label="Filter column" value={filter.column} onchange={(e) => setColumn(filter, e.currentTarget.value)}>
               {#each columns as column}<option value={column}>{column}</option>{/each}
             </select>
           </div>

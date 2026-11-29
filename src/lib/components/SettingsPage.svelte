@@ -1,6 +1,6 @@
 <script lang="ts">
   import EnvironmentBadge from './EnvironmentBadge.svelte';
-  import { Bot, KeyRound, Eye, EyeOff, Lock, Gauge, ShieldCheck, Plug, Copy, Terminal, Share2, Palette, Sun, Moon, Monitor, Check, LoaderCircle, X, CircleArrowUp, Image, AppWindow, Square, SlidersHorizontal } from '@lucide/svelte';
+  import { ArrowLeft, Bot, KeyRound, Eye, EyeOff, Lock, Gauge, ShieldCheck, Plug, Copy, Terminal, Share2, Palette, Sun, Moon, Monitor, Check, LoaderCircle, X, CircleArrowUp, Image, AppWindow, Square, SlidersHorizontal } from '@lucide/svelte';
   import { db, canWrite, setAiWrite, type Conn } from '../connections.svelte';
   import { ui, ai, providers, aiSettings, saveAiSoon, saveAiKeySoon, flushAi, removeAiKey } from '../state.svelte';
   import type { McpSettings, McpStatus, Provider } from '../api';
@@ -12,7 +12,6 @@
   import ModelPicker from './ModelPicker.svelte';
   import EmptyState from './ui/EmptyState.svelte';
   import EngineBadge from './ui/EngineBadge.svelte';
-  import PageHeader from './ui/PageHeader.svelte';
   import Switch from './ui/Switch.svelte';
 
   const apiKeyId = $props.id();
@@ -191,25 +190,30 @@
 {/snippet}
 
 <div class="flex h-full flex-col">
-  <PageHeader title="Settings" subtitle="AI provider, privacy, safeguards, MCP and appearance" onback={() => (ui.page = 'query')} />
-
-  <nav class="flex shrink-0 items-end gap-1 overflow-x-auto border-b border-line px-4" aria-label="Settings sections">
-    {#each sections as s (s.id)}
-      <button
-        class="focus-ring -mb-px flex h-sub-toolbar shrink-0 items-center gap-1.5 border-b-2 px-2 text-sm font-medium focus-visible:-outline-offset-2 motion-safe:transition-colors motion-safe:duration-150 {ui.settingsSection === s.id ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}"
-        aria-current={ui.settingsSection === s.id ? 'page' : undefined}
-        onclick={() => (ui.settingsSection = s.id)}><s.i size={13} /> {s.l}</button>
-    {/each}
-  </nav>
+  <header class="flex h-page-header shrink-0 items-center gap-2.5 border-b border-line px-4">
+    <button type="button" class="btn btn-ghost -ml-1.5 size-7 shrink-0 p-0" aria-label="Back to query" title="Back to query" onclick={() => (ui.page = 'query')}>
+      <ArrowLeft size={15} />
+    </button>
+    <h1 class="eyebrow shrink-0 text-muted">Settings</h1>
+    <div class="seg ml-2 max-w-full overflow-x-auto" role="tablist" aria-label="Settings sections">
+      {#each sections as s (s.id)}
+        <button
+          class="seg-item flex shrink-0 items-center gap-1.5 {ui.settingsSection === s.id ? 'seg-on' : ''}"
+          role="tab"
+          aria-selected={ui.settingsSection === s.id}
+          onclick={() => (ui.settingsSection = s.id)}><s.i size={13} /> {s.l}</button>
+      {/each}
+    </div>
+  </header>
 
   <div class="min-h-0 flex-1 overflow-auto">
-    <div class="mx-auto w-full max-w-3xl divide-y divide-line px-6 py-2">
+    <div class="mx-auto w-full max-w-3xl px-6">
       {#if ui.settingsSection === 'ai'}
       <!-- AI provider -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Bot size={13} class="text-faint" /> AI provider</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">Any OpenAI-compatible or Anthropic-compatible endpoint. Your key stays on this computer.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Bot size={12} class="text-faint" /> AI provider</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">Any OpenAI-compatible or Anthropic-compatible endpoint. Your key stays on this computer.</p>
         </div>
         <div class="min-w-0">
           <div class="seg flex-wrap">
@@ -263,26 +267,29 @@
       </section>
 
       <!-- Privacy -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Lock size={13} class="text-faint" /> What the AI can see</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">Choose what leaves this machine when you ask the assistant.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Lock size={12} class="text-faint" /> What the AI can see</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">Choose what leaves this machine when you ask the assistant.</p>
         </div>
-        <div class="grid min-w-0 gap-2 sm:grid-cols-2">
+        <div class="min-w-0 divide-y divide-line border-y border-rule">
           {#each [{ id: 'results', t: 'Schema and query results', d: 'Best answers. Result rows go to the model.' }, { id: 'schema', t: 'Schema only', d: 'Rows never leave this computer. The AI only writes SQL.' }] as o (o.id)}
-            <button class="focus-ring cursor-pointer rounded-lg border px-3.5 py-3 text-left motion-safe:transition-colors motion-safe:duration-150 {ai.privacy === o.id ? 'border-accent/70 bg-accent/6 ring-3 ring-accent/12' : 'border-line hover:bg-hover'}" aria-pressed={ai.privacy === o.id} onclick={() => { ai.privacy = o.id as 'results' | 'schema'; changed(); }}>
-              <div class="font-medium">{o.t}</div>
-              <div class="mt-0.5 text-sm leading-snug text-muted">{o.d}</div>
+            <button class="focus-ring flex w-full items-center gap-2.5 px-3 py-2.5 text-left motion-safe:transition-colors motion-safe:duration-150 {ai.privacy === o.id ? 'bg-active' : 'hover:bg-hover'}" aria-pressed={ai.privacy === o.id} onclick={() => { ai.privacy = o.id as 'results' | 'schema'; changed(); }}>
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium">{o.t}</span>
+                <span class="mt-0.5 block text-sm leading-snug text-muted">{o.d}</span>
+              </span>
+              {#if ai.privacy === o.id}<Check size={13} class="shrink-0 text-accent" />{/if}
             </button>
           {/each}
         </div>
       </section>
 
       <!-- Limits -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Gauge size={13} class="text-faint" /> Limits for AI queries</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">Caps applied to every query the assistant runs.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Gauge size={12} class="text-faint" /> Limits for AI queries</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">Caps applied to every query the assistant runs.</p>
         </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2">
           <label class="block">
@@ -298,12 +305,12 @@
 
       {:else if ui.settingsSection === 'safeguards'}
       <!-- Safeguards -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><ShieldCheck size={13} class="text-faint" /> Safeguards</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">AI writes are off for every connection by default. With write mode on, each write still needs your approval.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><ShieldCheck size={12} class="text-faint" /> Safeguards</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">AI writes are off for every connection by default. With write mode on, each write still needs your approval.</p>
         </div>
-        <div class="min-w-0 divide-y divide-line rounded-lg border border-line">
+        <div class="min-w-0 divide-y divide-line border-y border-rule">
           <!-- SQL and MongoDB connections: the chat can propose writes on both, each still needs approval. -->
           {#each db.connections as c (c.id)}
             {@const on = c.aiWrite && canWrite(c)}
@@ -337,10 +344,10 @@
       {:else}
       {@const status = mcp}
       <!-- MCP server -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Plug size={13} class="text-faint" /> MCP server</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">Let AI tools such as Claude Code and Cursor read the connections that you choose. Writes are never allowed.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Plug size={12} class="text-faint" /> MCP server</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">Let AI tools such as Claude Code and Cursor read the connections that you choose. Writes are never allowed.</p>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2.5">
@@ -367,16 +374,16 @@
       </section>
 
       <!-- Shared connections -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Share2 size={13} class="text-faint" /> Shared connections</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">Only the connections you tick are visible to MCP clients.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Share2 size={12} class="text-faint" /> Shared connections</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">Only the connections you tick are visible to MCP clients.</p>
         </div>
         <div class="min-w-0">
           {#if db.connections.length === 0}
             <EmptyState title="No connections" hint="Add a connection before sharing it with MCP clients." />
           {:else}
-            <div class="divide-y divide-line rounded-lg border border-line">
+            <div class="divide-y divide-line border-y border-rule">
               {#each db.connections as c (c.id)}
                 <label class="flex items-center gap-2 px-3 py-2.5">
                   <EngineBadge engine={c.engine} class="w-5" />
@@ -397,14 +404,14 @@
       </section>
 
       <!-- Connect a client -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Terminal size={13} class="text-faint" /> Connect a client</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">The token is the only credential. Treat it like a password.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Terminal size={12} class="text-faint" /> Connect a client</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">The token is the only credential. Treat it like a password.</p>
         </div>
         <div class="min-w-0">
           <div class="flex min-w-0 items-center gap-2">
-            <code class="min-w-0 flex-1 truncate rounded-md border border-line bg-surface px-2.5 py-1.5 font-mono text-sm">{showToken ? status.token : `••••${status.token.slice(-4)}`}</code>
+            <code class="min-w-0 flex-1 truncate rounded-md border border-rule bg-field px-2.5 py-1.5 font-mono text-sm">{showToken ? status.token : `••••${status.token.slice(-4)}`}</code>
             <button class="btn btn-ghost size-7 shrink-0 p-0" onclick={() => (showToken = !showToken)} aria-label={showToken ? 'Hide token' : 'Show token'}>
               {#if showToken}<EyeOff size={13} />{:else}<Eye size={13} />{/if}
             </button>
@@ -414,13 +421,13 @@
             <button class="btn btn-secondary shrink-0" onclick={newToken} title="Clients that use the old token stop working">New token</button>
           </div>
           <div class="mt-4 space-y-2">
-            <div class="relative rounded-lg border border-line bg-surface">
+            <div class="relative rounded-lg border border-rule bg-sunken">
               <pre class="overflow-auto px-3 py-2.5 pr-20 font-mono text-sm leading-relaxed whitespace-pre-wrap">{claudeCommand}</pre>
               <button class="btn btn-sm btn-ghost absolute top-1.5 right-1.5" onclick={() => copyMcp('claude', claudeCommand)}>
                 {#if copied.current === 'claude'}<Check size={12} class="text-ok" /> Copied{:else}<Copy size={12} /> Copy{/if}
               </button>
             </div>
-            <div class="relative rounded-lg border border-line bg-surface">
+            <div class="relative rounded-lg border border-rule bg-sunken">
               <pre class="overflow-auto px-3 py-2.5 pr-20 font-mono text-sm leading-relaxed whitespace-pre-wrap">{clientJson}</pre>
               <button class="btn btn-sm btn-ghost absolute top-1.5 right-1.5" onclick={() => copyMcp('json', clientJson)}>
                 {#if copied.current === 'json'}<Check size={12} class="text-ok" /> Copied{:else}<Copy size={12} /> Copy{/if}
@@ -434,10 +441,10 @@
 
       {:else if ui.settingsSection === 'appearance'}
       <!-- Theme -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Palette size={13} class="text-faint" /> Theme</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">Colors for the whole app.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Palette size={12} class="text-faint" /> Theme</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">Colors for the whole app.</p>
         </div>
         <div class="min-w-0">
           <div class="seg">
@@ -452,10 +459,10 @@
       </section>
 
       <!-- Background -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><Image size={13} class="text-faint" /> Background</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><Image size={12} class="text-faint" /> Background</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">
             Show an image behind the app{#if canSeeThrough}, or make the window see-through{/if}. The image stays on this computer.
           </p>
         </div>
@@ -470,9 +477,9 @@
           {#if look.backdrop === 'image'}
             <div class="mt-3 flex items-center gap-3">
               {#if look.image}
-                <div class="h-14 w-24 shrink-0 rounded-md border border-line bg-cover bg-center" style:background-image="url({JSON.stringify(look.image)})" role="img" aria-label="Current background image"></div>
+                <div class="h-14 w-24 shrink-0 rounded-md border border-rule bg-cover bg-center" style:background-image="url({JSON.stringify(look.image)})" role="img" aria-label="Current background image"></div>
               {:else}
-                <div class="grid h-14 w-24 shrink-0 place-items-center rounded-md border border-dashed border-line text-faint"><Image size={15} /></div>
+                <div class="grid h-14 w-24 shrink-0 place-items-center rounded-md border border-dashed border-rule text-faint"><Image size={15} /></div>
               {/if}
               <button class="btn btn-secondary" onclick={() => imageInput?.click()} disabled={imageBusy}>
                 {#if imageBusy}<LoaderCircle size={13} class="motion-safe:animate-spin" />{/if} {look.image ? 'Change image…' : 'Choose image…'}
@@ -491,10 +498,10 @@
 
       {#if backdropOn()}
         <!-- Transparency -->
-        <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+        <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
           <div>
-            <h2 class="flex items-center gap-2 text-base font-semibold"><SlidersHorizontal size={13} class="text-faint" /> Transparency</h2>
-            <p class="mt-1 text-sm leading-relaxed text-muted">How much of the background shows through. Lower values are harder to read.</p>
+            <h2 class="eyebrow flex items-center gap-1.5 text-muted"><SlidersHorizontal size={12} class="text-faint" /> Transparency</h2>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">How much of the background shows through. Lower values are harder to read.</p>
           </div>
           <div class="grid min-w-0 gap-4">
             {@render slider('Tint', 'tint', 0, 100, '%', 'Canvas color over the background. The sidebar and title bar sit on it.')}
@@ -510,10 +517,10 @@
 
       {:else}
       <!-- Updates -->
-      <section class="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[180px_1fr]">
+      <section class="grid gap-x-10 gap-y-3 border-b border-line py-6 sm:grid-cols-[180px_1fr]">
         <div>
-          <h2 class="flex items-center gap-2 text-base font-semibold"><CircleArrowUp size={13} class="text-faint" /> Updates</h2>
-          <p class="mt-1 text-sm leading-relaxed text-muted">sandb asks before it installs anything.</p>
+          <h2 class="eyebrow flex items-center gap-1.5 text-muted"><CircleArrowUp size={12} class="text-faint" /> Updates</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted">sandb asks before it installs anything.</p>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-3">

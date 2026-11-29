@@ -4,7 +4,7 @@
   import { FileCode, Play, Square, X, LoaderCircle, Check, Undo2, ListOrdered, FileUp, Scissors, Copy, ClipboardPaste, ChevronUp, ChevronDown, Table2, Eye, ScanEye, RotateCw, Save, CopyPlus, WandSparkles, Pencil } from '@lucide/svelte';
   import { tick, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { canWrite, db, duplicateDraft, isRedis, isSql, sameSource, sameTarget, setAiWrite, dbOf, defaultDb, type Conn } from './lib/connections.svelte';
+  import { canWrite, db, engines, duplicateDraft, isRedis, isSql, sameSource, sameTarget, setAiWrite, dbOf, defaultDb, type Conn } from './lib/connections.svelte';
   import { ui } from './lib/state.svelte';
   import { look, backdropOn, toggleTheme } from './lib/appearance.svelte';
   import { catalog, completionColumns, completionLinks, forget as forgetCatalog, loadSnapshot, loadedTables, properties, snapshot, structureChanged } from './lib/catalog.svelte';
@@ -874,32 +874,36 @@
 
 <div class="flex h-full flex-col">
   <!-- Title bar. data-tauri-drag-region acts on the element itself only, so the empty strips drag the window and the buttons stay clickable. -->
-  <div class="flex h-10 shrink-0 items-center px-2 select-none" data-tauri-drag-region>
-    <div class="flex h-full min-w-max shrink-0 items-center gap-2 {inset ? 'pl-[76px]' : 'pl-2.5'}" style:width={ui.sidebarOpen ? `${sidebarWidth}px` : undefined} data-tauri-drag-region>
-      <!-- The app icon's spark: a horizontal bar and two bars at ±60°. -->
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" class="shrink-0 text-accent" aria-hidden="true"><path d="M5 12h14M8.5 5.938l7 12.124M15.5 5.938l-7 12.124" /></svg>
-      <span class="text-base font-semibold tracking-[-0.01em]" data-tauri-drag-region>sandb</span>
+  <!-- Title bar: a masthead with a rule under it, as on the sandb site. -->
+  <div class="flex h-10 shrink-0 items-center pr-2 select-none" data-tauri-drag-region>
+    <div class="flex h-full min-w-max shrink-0 items-center gap-2 pr-2 {inset ? 'pl-[76px]' : 'pl-4'}" style:width={ui.sidebarOpen ? `${sidebarWidth}px` : undefined} data-tauri-drag-region>
+      <!-- The wordmark of the sandb site: a bold asterisk and tight lowercase letters. -->
+      <span class="flex items-center gap-1" data-tauri-drag-region>
+        <svg width="14" height="14" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="5.3" stroke-linecap="round" class="shrink-0" aria-hidden="true"><path d="M3 16h26M9.5 4.75l13 22.5m0-22.5-13 22.5" /></svg>
+        <span class="text-[17px] leading-none font-semibold tracking-[-0.07em]" data-tauri-drag-region>sandb</span>
+      </span>
       <button class="btn btn-ghost btn-on ml-auto size-7 shrink-0 p-0" onclick={() => (ui.sidebarOpen = !ui.sidebarOpen)} title={ui.sidebarOpen ? 'Hide sidebar' : 'Show sidebar'} aria-label="Toggle sidebar" aria-pressed={ui.sidebarOpen}><PanelLeft size={15} /></button>
     </div>
     {#if hasConn}
       <!-- The strip starts at the main card's left edge, so the first tab lines up with the card below. -->
-      <div class="relative ml-1.5 h-full min-w-0">
+      <div class="relative h-full min-w-0 self-stretch">
         <div bind:this={tabStrip} onscroll={updateTabEdges} class="h-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Workspace tabs">
-          <div bind:this={tabRow} role="presentation" class="flex h-full w-max items-center gap-1 px-0.5">
+          <div bind:this={tabRow} role="presentation" class="flex h-full w-max items-stretch border-l border-rule">
         {#each tabs.list as t (t.id)}
           {@const on = t.id === tab.id}
           {@const dirtyT = isDirty(t)}
           {@const prodT = db.connections.find((c) => c.id === t.connId)?.env === 'production'}
-          <!-- Production tabs carry a red underline, so the cue shows before the tab is opened. -->
-          <div role="presentation" class="group relative flex h-7 shrink-0 items-center rounded-md text-sm {on ? 'tab-on font-medium text-ink' : 'text-muted hover:bg-hover hover:text-ink'}">
-            {#if prodT}<span class="pointer-events-none absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-danger" aria-hidden="true"></span>{/if}
+          <!-- Ruled cells, as the engine picker on the sandb site. -->
+          <!-- A production tab is printed in red ink: red text and a red wash, and a red bar on top when it is open.
+               It shows before the tab is opened; the editor keeps its own red top edge. -->
+          <div role="presentation" class="group relative flex shrink-0 items-center border-r border-rule text-sm {prodT ? (on ? 'bg-danger-soft font-medium text-danger shadow-[inset_0_2px_0_var(--c-danger)]' : 'bg-danger-soft/60 text-danger hover:bg-danger-soft') : on ? 'tab-on font-medium text-ink' : 'text-muted hover:bg-hover hover:text-ink'}">
             {#if renaming === t.id}
               <span class="flex items-center gap-2 pl-2.5"><FileCode size={13} class="text-faint" />
                 <input class="focus-ring w-28 rounded-sm bg-transparent" value={t.title} aria-label="Tab name" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" use:focusSelect onblur={(e) => rename(t, e.currentTarget.value)} onkeydown={(e) => keyRename(e, t)} />
               </span>
             {:else}
-              <button class="flex h-full items-center gap-2 rounded-md pl-2.5" id="query-tab-{t.id}" role="tab" aria-selected={on} aria-controls={on ? 'workspace-panel' : undefined} tabindex={on ? 0 : -1} aria-haspopup="menu" onclick={() => pickTab(t.id)} ondblclick={() => (renaming = t.id)} onkeydown={(e) => tabKey(e, t)} oncontextmenu={(e) => openTabMenu(e, t)} title="{prodT ? 'Protected writes · ' : ''}Double-click to rename">
-                {#if t.table}<Table2 size={13} class={on ? 'text-accent' : 'text-faint'} />{:else}<FileCode size={13} class={on ? 'text-accent' : 'text-faint'} />{/if} <span class="max-w-40 truncate">{t.title}</span>{#if prodT}<span class="sr-only">, protected writes</span>{/if}
+              <button class="flex h-full items-center gap-2 pl-3" id="query-tab-{t.id}" role="tab" aria-selected={on} aria-controls={on ? 'workspace-panel' : undefined} tabindex={on ? 0 : -1} aria-haspopup="menu" onclick={() => pickTab(t.id)} ondblclick={() => (renaming = t.id)} onkeydown={(e) => tabKey(e, t)} oncontextmenu={(e) => openTabMenu(e, t)} title="{prodT ? 'Protected writes · ' : ''}Double-click to rename">
+                {#if t.table}<Table2 size={13} class={prodT ? 'text-danger' : on ? 'text-accent' : 'text-faint'} />{:else}<FileCode size={13} class={prodT ? 'text-danger' : on ? 'text-accent' : 'text-faint'} />{/if} <span class="max-w-40 truncate">{t.title}</span>{#if prodT}<span class="sr-only">, protected writes</span>{/if}
                 {#if runs[t.id] && (!on || ui.page !== 'query')}<LoaderCircle size={12} class="text-faint motion-safe:animate-spin" />{/if}
                 {#if t.status?.txOpen}<span class="size-1.5 rounded-full bg-warn" title="Transaction open"></span>{/if}
               </button>
@@ -924,12 +928,12 @@
     <button bind:this={chatToggle} class="btn btn-ghost btn-on size-7 shrink-0 p-0" aria-pressed={ui.chatOpen} aria-controls="assistant-panel" onclick={() => (ui.chatOpen = !ui.chatOpen)} title="Toggle AI chat" aria-label="Toggle AI chat"><PanelRight size={15} /></button>
   </div>
 
-  <div class="relative flex min-h-0 flex-1 gap-2 overflow-clip px-2 pb-2">
+  <div class="relative flex min-h-0 flex-1 overflow-clip border-t border-rule">
   <!-- Sidebar: sits on the canvas, so it reads as one piece with the title bar.
        Hidden, not unmounted, so the tree keeps its expanded nodes. -->
-  <aside class="flex shrink-0 flex-col overflow-hidden" style:width="{sidebarWidth}px" hidden={!ui.sidebarOpen}>
-    <div class="pt-1 pb-2">
-      <button class="btn btn-ghost w-full gap-2 bg-hover px-2.5 hover:bg-active" onclick={() => (overlays.palette = true)}>
+  <aside class="flex shrink-0 flex-col overflow-hidden px-2 pb-2" style:width="{sidebarWidth}px" hidden={!ui.sidebarOpen}>
+    <div class="pt-2 pb-2">
+      <button class="btn btn-ghost w-full gap-2 bg-field px-2.5 shadow-[inset_0_0_0_1px_var(--c-rule)] hover:bg-field hover:text-ink" onclick={() => (overlays.palette = true)}>
         <Search size={13} /> <span class="flex-1 text-left">Quick search</span>
         <kbd class="text-xs">{KEYS.palette.hint}</kbd>
       </button>
@@ -968,15 +972,15 @@
     </div>
   </aside>
 
-  <!-- Fills the gap between the sidebar and the card: the negative margins cancel its share of the flex gap.
+  <!-- The rule between the sidebar and the card. Its 8px grab zone overlaps both panes (negative margins), above them.
        A focusable separator is the ARIA window-splitter pattern; Svelte counts every separator as static. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <div class="-mx-2 w-2 shrink-0 cursor-col-resize touch-none rounded-full outline-none hover:bg-accent/25 focus-visible:bg-accent/40" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuenow={sidebarWidth} aria-valuemin={140} aria-valuemax={sidebarWidthLimit} tabindex="0" hidden={!ui.sidebarOpen} onpointerdown={resizeSidebar} onkeydown={keySidebar}></div>
+  <div class="relative z-sticky -mx-1 w-2 shrink-0 cursor-col-resize touch-none before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:w-px before:bg-rule outline-none hover:bg-accent/25 focus-visible:bg-accent/40" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuenow={sidebarWidth} aria-valuemin={140} aria-valuemax={sidebarWidthLimit} tabindex="0" hidden={!ui.sidebarOpen} onpointerdown={resizeSidebar} onkeydown={keySidebar}></div>
 
   <!-- Main -->
   <!-- `overflow-clip`, not `overflow-hidden`: a too-wide row (the grid footer with the chat open) must never scroll
        the pane when a dialog hands focus back to a button, which cut off the left edge. -->
-  <main bind:this={mainEl} class="card relative flex min-w-[300px] flex-1 flex-col overflow-clip">
+  <main bind:this={mainEl} class="card relative flex min-w-[300px] flex-1 flex-col overflow-clip bg-surface">
     <!-- Production work gets a red top edge on every view of the tab: table data, properties and the editor. -->
     {#if ui.page === 'query' && hasConn && conn.env === 'production'}<div class="pointer-events-none absolute inset-x-0 top-0 z-sticky h-0.5 bg-danger" aria-hidden="true"></div>{/if}
     <!-- The workspace stays mounted behind full pages so editor undo and grid state survive a visit. -->
@@ -994,8 +998,9 @@
     {@const t = tab.table}
     {@const redis = isRedis(conn)}
     <div class="flex h-pane-header shrink-0 items-center gap-2 px-3">
+      <span class="eyebrow hidden shrink-0 border-r border-line pr-3 pl-1.5 2xl:inline {engines[conn.engine].badge}">{engines[conn.engine].label.split(' ')[0]} {redis ? 'key' : conn.engine === 'mongo' ? 'collection' : 'table'}</span>
       {#if t.kind === 'view'}<Eye size={13} class="shrink-0 text-accent" />{:else if t.kind === 'matview'}<ScanEye size={13} class="shrink-0 text-accent" />{:else}<Table2 size={13} class="shrink-0 text-accent" />{/if}
-      <span class="min-w-0 truncate text-base font-semibold" title={displayName(t)}>{displayName(t)}</span>
+      <span class="min-w-0 truncate font-mono text-base font-semibold" title={displayName(t)}>{displayName(t)}</span>
       {#if conn.env === 'production' || conn.envLabel}<EnvironmentBadge {conn} />{/if}
       <span class="hidden min-w-0 truncate text-sm text-faint md:inline">{conn.name} / {redis ? `db${t.database}` : database}</span>
       <div class="seg ml-2 shrink-0" role="tablist" aria-label={redis ? 'Key view' : 'Table view'}>
@@ -1029,8 +1034,10 @@
       </div>
     {/if}
     {:else}
-    <div class="flex min-h-pane-header shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2.5 py-1.5">
+    <!-- Like the query cards on the sandb site: a ruled head with the engine's name in its own ink. -->
+    <div class="flex min-h-pane-header shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-b border-line px-2.5 py-1.5">
       <div class="flex min-w-52 flex-1 items-center gap-1.5 xl:min-w-72">
+      <span class="eyebrow hidden shrink-0 border-r border-line pr-3 pl-1.5 2xl:inline {engines[conn.engine].badge}">{engines[conn.engine].label.split(' ')[0]} {isRedis(conn) ? 'command' : 'query'}</span>
       <TargetBar {conn} {database} {switching} onconn={(conn) => switchTarget({ conn })} ondb={(database) => switchTarget({ database })} />
       {#if manualCommit(conn)}
         {@const st = tab.status}
@@ -1157,11 +1164,12 @@
     <NoticeToast />
   </main>
 
-  <!-- Both positions use the same mounted panel; the dock reserves space only while it is open. -->
+  <!-- Both positions use the same mounted panel; the dock reserves space only while it is open.
+       The panel draws the rule on its left edge: it sits above the splitter, so a line on the splitter would be hidden. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <div class="-mx-2 w-2 shrink-0 cursor-col-resize touch-none rounded-full outline-none hover:bg-accent/25 focus-visible:bg-accent/40" role="separator" aria-orientation="vertical" aria-label="Resize assistant" aria-controls="assistant-panel" aria-valuenow={chatWidth} aria-valuemin={240} aria-valuemax={chatWidthLimit} tabindex="0" hidden={!ui.chatOpen || !dockChat} onpointerdown={resizeChat} onkeydown={keyChat}></div>
-  <div class="assistant-slot {dockChat ? 'assistant-docked relative shrink-0' : 'absolute inset-y-0 right-2'} {resizingChat ? '' : 'motion-safe:transition-[width] motion-safe:duration-[160ms]'}" style:--assistant-width="{chatWidth}px" hidden={chatHidden}>
-    <div bind:this={chatPanel} id="assistant-panel" class="assistant-panel absolute inset-y-0 right-0 z-chat {dockChat ? '' : 'bottom-2 rounded-[10px] shadow-2xl'} motion-safe:transition-transform motion-safe:duration-[160ms]" inert={!ui.chatOpen}>
+  <div class="relative z-sticky -mx-1 w-2 shrink-0 cursor-col-resize touch-none outline-none hover:bg-accent/25 focus-visible:bg-accent/40" role="separator" aria-orientation="vertical" aria-label="Resize assistant" aria-controls="assistant-panel" aria-valuenow={chatWidth} aria-valuemin={240} aria-valuemax={chatWidthLimit} tabindex="0" hidden={!ui.chatOpen || !dockChat} onpointerdown={resizeChat} onkeydown={keyChat}></div>
+  <div class="assistant-slot {dockChat ? 'assistant-docked relative shrink-0' : 'absolute inset-y-0 right-0'} {resizingChat ? '' : 'motion-safe:transition-[width] motion-safe:duration-[160ms]'}" style:--assistant-width="{chatWidth}px" hidden={chatHidden}>
+    <div bind:this={chatPanel} id="assistant-panel" class="assistant-panel absolute inset-y-0 right-0 z-chat border-l border-rule {dockChat ? '' : 'shadow-2xl'} motion-safe:transition-transform motion-safe:duration-[160ms]" inert={!ui.chatOpen}>
       <ChatPanel {tables} activeBusy={!!busy} onEnableWrites={enableWrites} onInsertSql={chatInsert} onRunSql={chatRun} />
     </div>
   </div>
@@ -1220,7 +1228,7 @@
     width: var(--assistant-width);
   }
 
-  .assistant-docked:has(.assistant-panel[inert]) { width: 0; margin-left: -0.5rem; }
+  .assistant-docked:has(.assistant-panel[inert]) { width: 0; }
   .assistant-panel[inert] { translate: 100% 0; pointer-events: none; }
 
   @starting-style {

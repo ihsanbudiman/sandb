@@ -17,7 +17,7 @@
     <ArrowLeft size={15} />
   </button>
   <div class="flex min-w-0 flex-1 items-baseline gap-2.5">
-    <h1 class="shrink-0 text-lg font-semibold">{title}</h1>
+    <h1 class="eyebrow shrink-0 text-muted">{title}</h1>
     {#if subtitle}<span class="truncate text-sm text-faint">{subtitle}</span>{/if}
   </div>
   {#if actions}<div class="flex shrink-0 items-center gap-2">{@render actions()}</div>{/if}

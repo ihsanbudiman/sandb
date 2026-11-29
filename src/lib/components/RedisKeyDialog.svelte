@@ -77,7 +77,7 @@
       </label>
       <label class="flex items-center gap-2 text-sm text-muted"><input type="checkbox" bind:checked={persist} /> Remove expiry</label>
     {/if}
-    {#if command}<pre class="whitespace-pre-wrap break-words rounded-md bg-sunken p-2 font-mono text-sm text-ink"><code>{command}</code></pre>{/if}
+    {#if command}<pre class="whitespace-pre-wrap break-words rounded-md border border-rule bg-sunken p-2 font-mono text-sm text-ink"><code>{command}</code></pre>{/if}
   </div>
 
   {#snippet footer()}

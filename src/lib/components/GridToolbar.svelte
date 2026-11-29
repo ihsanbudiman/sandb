@@ -61,7 +61,7 @@
       <button class="btn btn-sm btn-ghost" title={mongo || redis ? 'Preview commands' : 'Preview SQL'} onclick={onpreview}><Eye size={13} /><span class="hidden @[44rem]:inline">{mongo || redis ? 'Preview commands' : 'Preview SQL'}</span></button>
       <button class="btn btn-sm btn-primary" onclick={onsave}>Save</button>
     {:else}
-      <span class="flex min-w-0 items-center gap-1.5 truncate px-1 text-xs text-faint tabular-nums">
+      <span class="flex min-w-0 items-center gap-1.5 truncate px-1 font-mono text-xs text-faint tabular-nums">
         <span class="shrink-0" title={result.truncated ? `First ${result.rows.length} rows; ${result.isRead ? (moreRows(result) ? 'scroll down to load more' : 'the page reached its size limit, so loading more brings no new rows') : `more exist. Only a read-only statement loads more, because loading runs the ${redis ? 'command' : 'SQL'} again`}` : undefined}>{result.rows.length}{result.truncated ? '+' : ''} rows</span>
         <span class="size-0.5 shrink-0 rounded-full bg-faint"></span>
         <span class="shrink-0">{result.ms} ms</span>
@@ -90,6 +90,6 @@
     </div>
   {:else if props.summary}
     {@const result = props.summary}
-    <span class="px-1 text-xs text-faint tabular-nums">{result.rows.length}{result.truncated ? '+' : ''} rows · {result.ms} ms</span>
+    <span class="px-1 font-mono text-xs text-faint tabular-nums">{result.rows.length}{result.truncated ? '+' : ''} rows · {result.ms} ms</span>
   {/if}
 </footer>

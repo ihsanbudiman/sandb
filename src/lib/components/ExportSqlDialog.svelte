@@ -104,7 +104,7 @@
         <button class="btn btn-sm btn-ghost" onclick={() => setAll(true)}>All</button>
         <button class="btn btn-sm btn-ghost" onclick={() => setAll(false)}>None</button>
       </div>
-      <div class="max-h-52 overflow-auto rounded-lg border border-line">
+      <div class="max-h-52 overflow-auto rounded-lg border border-rule">
         <table class="w-full text-sm">
           <thead class="sticky top-0 z-sticky bg-sunken text-left">
             <tr><th class="w-8 px-2 py-1"></th><th scope="col" class="th px-2 py-1">Column</th><th scope="col" class="th px-2 py-1">Type</th>{#if mode === 'upsert'}<th scope="col" class="th w-12 px-2 py-1 text-center">Key</th>{/if}</tr>

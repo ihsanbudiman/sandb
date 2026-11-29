@@ -154,12 +154,13 @@
 <div bind:this={list} onscroll={onListScroll} class="flex-1 overflow-auto px-4 pt-3 pb-4">
   {#if messages.length === 0}
     <div class="pt-8">
-      <div class="grid size-8 place-items-center rounded-lg bg-accent/12 text-accent"><Sparkles size={15} /></div>
-      <div class="mt-3 text-lg font-semibold">Ask about your data</div>
+      <div class="grid size-8 place-items-center rounded-md bg-accent/12 text-accent"><Sparkles size={15} /></div>
+      <h2 class="mt-4 text-[28px] leading-[1.05] font-medium tracking-[-0.06em]">Ask about <em class="font-serif font-normal tracking-[-0.04em]">your data.</em></h2>
       <p class="mt-1 text-sm leading-relaxed text-muted">The assistant can read the schema of the databases below and run read-only queries. Add more databases to ask across them. It cannot change data unless you turn on write mode.</p>
-      <div class="mt-5 space-y-1.5">
+      <!-- A ruled list, as the rows of the sandb site's example tables. -->
+      <div class="mt-5 divide-y divide-line border-y border-rule">
         {#each suggestions as s}
-          <button class="focus-ring flex w-full items-center rounded-lg border border-line px-3 py-2 text-left text-sm text-muted hover:bg-hover hover:text-ink" onclick={() => onsubmit(s.text)}>
+          <button class="focus-ring flex w-full items-center px-1 py-2.5 text-left text-sm text-muted hover:bg-hover hover:text-accent" onclick={() => onsubmit(s.text)}>
             {s.text}
           </button>
         {/each}

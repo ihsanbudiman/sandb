@@ -8,7 +8,6 @@
   import { ask } from '../ask.svelte';
   import Modal from './Modal.svelte';
   import SafeguardDialog from './SafeguardDialog.svelte';
-  import EngineBadge from './ui/EngineBadge.svelte';
   import Select from './ui/Select.svelte';
   import Switch from './ui/Switch.svelte';
 
@@ -402,16 +401,17 @@
         {#snippet head()}<Database size={15} class="text-accent" />{/snippet}
         <p class="-mt-2 text-sm text-muted">{conn ? `${engines[engine].label} · the engine of a saved connection cannot change.` : 'Connect to a PostgreSQL, MySQL, SQLite, MongoDB or Redis database.'}</p>
 
-        <div class="grid grid-cols-3 gap-2">
+        <!-- The site's engine picker as a segmented control: one ruled strip, the picked engine printed in solid ink. -->
+        <div class="seg">
           {#each engineList as e}
             <button
-              class="focus-ring flex flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left motion-safe:transition-colors disabled:cursor-not-allowed {engine === e ? 'border-accent/70 bg-accent/10 ring-3 ring-accent/12' : conn ? 'border-line opacity-40' : 'border-line hover:bg-hover'}"
+              class="seg-item {engine === e ? 'seg-on' : 'disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted'} disabled:cursor-not-allowed"
               disabled={!!conn}
+              aria-pressed={engine === e}
               title={conn && engine !== e ? 'Engine cannot be changed' : undefined}
               onclick={() => setEngine(e)}
             >
-              <EngineBadge engine={e} />
-              <span class="text-base font-medium">{engines[e].label}</span>
+              {engines[e].label}
             </button>
           {/each}
         </div>
@@ -530,7 +530,7 @@
           </div>
         {/if}
       </div>
-      <button class="btn btn-sm btn-ghost" onclick={close}>Cancel</button>
+      <button class="btn btn-sm btn-secondary" onclick={close}>Cancel</button>
       <button class="btn btn-sm btn-primary" onclick={save} disabled={!canSave || saving}>
         {#if saving}<LoaderCircle size={12} class="motion-safe:animate-spin" />{/if} Save
       </button>

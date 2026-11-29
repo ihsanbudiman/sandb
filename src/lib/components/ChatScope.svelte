@@ -96,7 +96,7 @@
           <span class="w-3"></span>
           <EngineBadge engine={c.engine} class="w-5" />
           <span class="min-w-0 flex-1 truncate text-ink">{c.name}</span>
-          <span class="grid size-3.5 shrink-0 place-items-center rounded-sm border {on ? 'border-accent bg-accent text-accent-fg' : 'border-line'}">{#if on}<Check size={12} />{/if}</span>
+          <span class="grid size-3.5 shrink-0 place-items-center rounded-sm border {on ? 'border-accent bg-accent text-accent-fg' : 'border-faint bg-field'}">{#if on}<Check size={12} />{/if}</span>
         </button>
       {:else}
         {@const openRow = expanded[c.id] || !!query}
@@ -112,7 +112,7 @@
             {@const on = has(c, name)}
             <button type="button" class="menu-item pl-12" disabled={!on && full} onclick={() => toggle(c, name)} aria-pressed={on}>
               <span class="min-w-0 flex-1 truncate font-mono text-ink">{chatDatabaseLabel(c, name)}</span>
-              <span class="grid size-3.5 shrink-0 place-items-center rounded-sm border {on ? 'border-accent bg-accent text-accent-fg' : 'border-line'}">{#if on}<Check size={12} />{/if}</span>
+              <span class="grid size-3.5 shrink-0 place-items-center rounded-sm border {on ? 'border-accent bg-accent text-accent-fg' : 'border-faint bg-field'}">{#if on}<Check size={12} />{/if}</span>
             </button>
           {/each}
           {#if catalog.databases[c.id]?.status === 'error'}<p class="py-1 pr-2 pl-12 text-sm text-danger" role="alert">{catalog.databases[c.id].error}</p>{/if}

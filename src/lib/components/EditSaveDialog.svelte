@@ -77,7 +77,7 @@
       </p>
     {/if}
 
-    <div class="mt-2.5 max-h-72 overflow-auto rounded-lg border border-line bg-sunken px-3 py-2.5 font-mono text-sm leading-relaxed">
+    <div class="mt-2.5 max-h-72 overflow-auto rounded-lg border border-rule bg-sunken px-3 py-2.5 font-mono text-sm leading-relaxed">
       {#each stmts as s, i}
         <div class="flex gap-2.5">
           <span aria-hidden="true" class="w-4 shrink-0 text-right text-2xs text-faint select-none">{i + 1}</span>

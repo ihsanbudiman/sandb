@@ -21,7 +21,7 @@
   });
 </script>
 
-<figure class="rounded-xl border border-line bg-sunken px-6 pt-6 pb-4 dark:bg-canvas">
+<figure class="rounded-md border border-rule bg-sunken px-6 pt-6 pb-4">
   {#if part.spec.title || part.truncated}
     <figcaption class="mb-4">
       {#if part.spec.title}<p class="text-lg font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]">{part.spec.title}</p>{/if}

@@ -58,7 +58,7 @@
   }
 
   const hl = HighlightStyle.define([
-    { tag: t.keyword, color: 'var(--c-accent)', fontWeight: '500' },
+    { tag: t.keyword, color: 'var(--c-syn-keyword)', fontWeight: '500' },
     { tag: [t.string, t.special(t.string)], color: 'var(--c-syn-string)' },
     { tag: t.number, color: 'var(--c-syn-number)' },
     { tag: t.comment, color: 'var(--c-faint)', fontStyle: 'italic' },
@@ -69,12 +69,12 @@
   const theme = EditorView.theme({
     '&': { minHeight: '28px', maxHeight: '112px', fontSize: 'var(--text-sm)', backgroundColor: 'transparent', color: 'var(--c-ink)' },
     '&.cm-focused': { outline: 'none' },
-    '.cm-scroller': { fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace", lineHeight: '1.5', overflow: 'auto' },
+    '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.5', overflow: 'auto' },
     '.cm-content': { padding: '3px 8px 4px', caretColor: 'var(--c-accent)' },
     '.cm-placeholder': { color: 'var(--c-faint)', fontFamily: 'var(--font-sans)' },
     '.cm-cursor': { borderLeftColor: 'var(--c-accent)', borderLeftWidth: '2px' },
     '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--c-accent) 24%, transparent) !important' },
-    '.cm-tooltip': { zIndex: 'var(--z-index-menu)', backgroundColor: 'var(--c-surface)', border: '1px solid var(--c-line)', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 12px 32px -8px rgba(0,0,0,.3)', fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace", fontSize: 'var(--text-sm)', padding: '4px' },
+    '.cm-tooltip': { zIndex: 'var(--z-index-menu)', backgroundColor: 'var(--c-surface)', border: '1px solid var(--c-line)', borderRadius: '5px', overflow: 'hidden', boxShadow: '0 12px 28px -12px rgba(20,24,18,.35)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-sm)', padding: '4px' },
     '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--c-active)', color: 'var(--c-ink)' },
     '.cm-tooltip.cm-tooltip-autocomplete > ul': { minWidth: '260px', maxWidth: '480px' },
     '.cm-tooltip-autocomplete ul li': { padding: '3px 8px !important', borderRadius: '5px' },

@@ -1,6 +1,9 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/jetbrains-mono';
+/* The live design guide (../design.html) uses these utilities too. */
+@source '../design.html';
+/* Geist and Geist Mono (SIL OFL, see assets/fonts/OFL.txt), the faces of the sandb site. */
+@font-face { font-family: Geist; src: url('./assets/fonts/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('./assets/fonts/geist-mono.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -9,8 +12,14 @@
    Layers, back to front: sticky 10, running 20, chat 30, menu 40, dialog 50, toast 60.
    Icons: 12 next to xs text, 13 by default, 15 in page and dialog headers. */
 @theme {
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --font-sans: Geist, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  /* Accent words in headings, as on the site: "Speak *your database.*" */
+  --font-serif: Baskerville, 'Baskerville Old Face', 'Times New Roman', serif;
+  /* Print look: small, square corners. */
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
   --text-2xs: 10.5px;
   --text-xs: 11.5px;
   --text-sm: 12.5px;
@@ -35,6 +44,13 @@
   --color-hover: var(--c-hover);
   --color-active: var(--c-active);
   --color-line: var(--c-line);
+  --color-rule: var(--c-rule);
+  --color-focus: var(--c-focus);
+  --color-eng-pg: var(--c-eng-pg);
+  --color-eng-mysql: var(--c-eng-mysql);
+  --color-eng-sqlite: var(--c-eng-sqlite);
+  --color-eng-mongo: var(--c-eng-mongo);
+  --color-eng-redis: var(--c-eng-redis);
   --color-ink: var(--c-ink);
   --color-muted: var(--c-muted);
   --color-faint: var(--c-faint);
@@ -77,63 +93,87 @@
   }
 }
 
-/* Warm graphite neutrals with one amber accent. `hover`/`active` are ink overlays, so they work on the
+/* Screenprint on paper, as on the sandb site: warm paper neutrals, green-black ink, print blue as the accent, and one
+   ink per engine (Redis red, PostgreSQL blue, MongoDB green). Edges are hairline rules, not shadows: `rule` for
+   panel edges, the lighter `line` for dividers inside them. `hover`/`active` are ink overlays, so they work on the
    canvas and on surfaces alike. `faint` stays at 4.5:1 or more on canvas, surface and sunken. */
 :root {
-  --c-canvas: #eeede9;
-  --c-surface: #ffffff;
-  --c-sunken: #f7f6f3;
-  --c-field: #ffffff;
-  --c-raised: #ffffff;
-  --c-hover: color-mix(in srgb, #1c1b19 5%, transparent);
-  --c-active: color-mix(in srgb, #1c1b19 8.5%, transparent);
-  --c-line: #e5e3df;
-  --c-ink: #1c1b19;
-  --c-muted: #5f5b55;
-  --c-faint: #6e6a63;
-  --c-accent: #b45309;
-  --c-accent-fg: #ffffff;
-  --c-danger: #b91c1c;
-  --c-danger-fg: #fff;
+  /* Site colors: canvas = section paper (#f0eddf), surface = page paper (#f7f3e8), field = specimen card (#fbf9f2). */
+  --c-canvas: #f0eddf;
+  --c-surface: #f7f3e8;
+  --c-sunken: #f0eddf;
+  --c-field: #fbf9f2;
+  --c-raised: #fbf9f2;
+  /* Hover is a 7% wash of the accent ink, as the engine cells on the site. */
+  --c-hover: color-mix(in srgb, var(--c-accent) 7%, transparent);
+  --c-active: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  --c-line: #e6e4d8;
+  --c-rule: #c9c7b8;
+  --c-ink: #20251e;
+  --c-muted: #53594e;
+  --c-faint: #64695d;
+  --c-accent: #1c4592;
+  --c-accent-fg: #fff9e8;
+  --c-focus: #ce822e;
+  --c-danger: #a43020;
+  --c-danger-fg: #fff9e8;
   --c-danger-soft: color-mix(in srgb, var(--c-danger) 9%, transparent);
-  --c-warn: #92400e;
-  --c-warn-soft: color-mix(in srgb, var(--c-warn) 10%, transparent);
-  --c-ok: #047857;
+  --c-warn: #8a5a0b;
+  --c-warn-soft: color-mix(in srgb, var(--c-warn) 11%, transparent);
+  --c-ok: #126042;
   --c-ok-soft: color-mix(in srgb, var(--c-ok) 9%, transparent);
-  --c-syn-string: #3d7a28;
-  --c-syn-number: #b2401a;
-  --c-syn-type: #7b4f98;
-  --card-shadow: 0 2px 4px -2px rgba(28, 27, 25, 0.1);
+  /* Code is printed in the three inks only: blue keywords, green strings, red numbers. */
+  --c-syn-keyword: var(--c-accent);
+  --c-syn-string: #126042;
+  --c-syn-number: #a43020;
+  --c-syn-type: #53594e;
+  --c-eng-pg: #1c4592;
+  --c-eng-mysql: #8a4a12;
+  --c-eng-sqlite: #5a4691;
+  --c-eng-mongo: #126042;
+  --c-eng-redis: #a43020;
+  --card-shadow: none;
   /* Set by appearance.svelte.ts. Defaults keep the app opaque. */
   --backdrop-tint: 1;
   --backdrop-blur: 0px;
   --panel-blur: 24px;
   --panel-alpha: 1;
 }
+/* Night print: the site's green-black ink (#20251e) turned into paper, with cream (#fff7df) as the accent, as the
+   cream button on the site's hero. No blue or sand fills: the three inks stay for code and engine marks only. */
 .dark {
-  --c-canvas: #121110;
-  --c-surface: #1b1a18;
-  --c-sunken: #211f1d;
-  --c-field: #232120;
-  --c-raised: #34312e;
-  --c-hover: color-mix(in srgb, #ecebe8 6%, transparent);
-  --c-active: color-mix(in srgb, #ecebe8 10%, transparent);
-  --c-line: #2e2b28;
-  --c-ink: #ecebe8;
-  --c-muted: #aeaaa3;
-  --c-faint: #928d85;
-  --c-accent: #eda33c;
-  --c-accent-fg: #1b1206;
-  --c-danger: #fca5a5;
-  --c-danger-fg: #361214;
-  --c-danger-soft: color-mix(in srgb, var(--c-danger) 11%, transparent);
-  --c-warn: #fbbf24;
-  --c-warn-soft: color-mix(in srgb, var(--c-warn) 10%, transparent);
-  --c-ok: #6ee7b7;
-  --c-ok-soft: color-mix(in srgb, var(--c-ok) 9%, transparent);
-  --c-syn-string: #a9c08a;
-  --c-syn-number: #e48c62;
-  --c-syn-type: #c6a3d8;
+  --c-canvas: #131611;
+  --c-surface: #191c17;
+  --c-sunken: #131611;
+  --c-field: #20241e;
+  --c-raised: #282c25;
+  --c-hover: color-mix(in srgb, #fff7df 6%, transparent);
+  --c-active: color-mix(in srgb, #fff7df 11%, transparent);
+  --c-line: #262a23;
+  --c-rule: #353a31;
+  --c-ink: #ece6d3;
+  --c-muted: #bcb8a6;
+  --c-faint: #94937f;
+  --c-accent: #fff7df;
+  --c-accent-fg: #20251e;
+  --c-focus: #ce822e;
+  --c-danger: #ff8f7a;
+  --c-danger-fg: #2a0d08;
+  --c-danger-soft: color-mix(in srgb, var(--c-danger) 13%, transparent);
+  --c-warn: #e9b45e;
+  --c-warn-soft: color-mix(in srgb, var(--c-warn) 12%, transparent);
+  --c-ok: #74d3a4;
+  --c-ok-soft: color-mix(in srgb, var(--c-ok) 11%, transparent);
+  /* Code keeps the site's three inks, lifted to read on the dark paper. */
+  --c-syn-keyword: #9db8ff;
+  --c-syn-string: #74d3a4;
+  --c-syn-number: #ff8f7a;
+  --c-syn-type: #bcb8a6;
+  --c-eng-pg: #9db8ff;
+  --c-eng-mysql: #f0ae6e;
+  --c-eng-sqlite: #c3b1f5;
+  --c-eng-mongo: #74d3a4;
+  --c-eng-redis: #ff8f7a;
   --card-shadow: none;
   color-scheme: dark;
 }
@@ -143,7 +183,7 @@ html, body, #app { height: 100%; }
    jump). Every pane scrolls inside its own `overflow-auto` box. `clip` on #app also blocks programmatic scrolling. */
 html, body { overflow: clip; overscroll-behavior: none; }
 #app { overflow: clip; }
-body { @apply bg-canvas text-ink font-sans antialiased text-base; font-feature-settings: 'cv11', 'ss01'; }
+body { @apply bg-canvas text-ink font-sans antialiased text-base; }
 
 @layer base {
   input:is([type='checkbox'], [type='radio'], [type='range']) { accent-color: var(--c-accent); }
@@ -179,7 +219,7 @@ html.glass .card .bg-sunken:not(:where(.dialog, .popover, thead.sticky) *, thead
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* Read-only SQL in the assistant (lib/highlight.ts), in the same colors as the editor. */
-.tok-kw { color: var(--c-accent); font-weight: 500; }
+.tok-kw { color: var(--c-syn-keyword); font-weight: 600; }
 .tok-str { color: var(--c-syn-string); }
 .tok-num { color: var(--c-syn-number); }
 .tok-cmt { color: var(--c-faint); font-style: italic; }
@@ -187,7 +227,7 @@ html.glass .card .bg-sunken:not(:where(.dialog, .popover, thead.sticky) *, thead
 .tok-type { color: var(--c-syn-type); }
 
 @utility focus-ring {
-  @apply focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent/60;
+  @apply focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus;
 }
 @utility btn {
   @apply focus-ring inline-flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors select-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed;
@@ -195,12 +235,12 @@ html.glass .card .bg-sunken:not(:where(.dialog, .popover, thead.sticky) *, thead
 @utility btn-sm {
   @apply h-6 px-2 text-xs;
 }
-/* Hover darkens in light mode: brightening would drop white-on-amber below 4.5:1. */
+/* Hover darkens in light mode: brightening would drop cream-on-blue below 4.5:1. */
 @utility btn-primary {
   @apply bg-accent text-accent-fg enabled:hover:brightness-90 dark:enabled:hover:brightness-110;
 }
 @utility btn-secondary {
-  @apply bg-surface text-ink shadow-[inset_0_0_0_1px_var(--c-line)] enabled:hover:bg-hover;
+  @apply bg-transparent text-ink shadow-[inset_0_0_0_1px_var(--c-rule)] enabled:hover:bg-hover;
 }
 @utility btn-ghost {
   @apply text-muted enabled:hover:bg-hover enabled:hover:text-ink;
@@ -212,7 +252,7 @@ html.glass .card .bg-sunken:not(:where(.dialog, .popover, thead.sticky) *, thead
   @apply aria-pressed:bg-active aria-pressed:text-ink aria-pressed:enabled:hover:bg-active;
 }
 @utility nav-item {
-  @apply focus-ring flex w-full h-list-row items-center gap-2 rounded-md px-2 text-left text-sm text-muted hover:bg-hover hover:text-ink cursor-pointer disabled:pointer-events-none disabled:opacity-40;
+  @apply focus-ring flex w-full h-list-row items-center gap-2 rounded-md px-2 text-left text-sm text-muted hover:bg-hover hover:text-accent cursor-pointer disabled:pointer-events-none disabled:opacity-40;
 }
 @utility nav-item-active {
   @apply bg-active text-ink font-medium hover:bg-active;
@@ -224,61 +264,69 @@ html.glass .card .bg-sunken:not(:where(.dialog, .popover, thead.sticky) *, thead
   @apply focus-ring flex h-list-row w-full items-center gap-2 rounded-md px-2 text-left text-sm text-muted enabled:hover:bg-hover enabled:hover:text-ink focus-visible:bg-hover focus-visible:text-ink cursor-pointer disabled:cursor-not-allowed disabled:opacity-40;
 }
 @utility chip {
-  @apply focus-ring inline-flex h-6 max-w-full items-center gap-1 rounded-md border border-line bg-surface px-1.5 text-xs text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-40;
+  @apply focus-ring inline-flex h-6 max-w-full items-center gap-1 rounded-md border border-rule bg-transparent px-1.5 text-xs text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-40;
 }
 @utility chip-on {
-  @apply border-accent/60 bg-accent/10 text-accent enabled:hover:bg-accent/15 enabled:hover:text-accent;
+  @apply border-accent bg-accent text-accent-fg enabled:hover:bg-accent enabled:hover:text-accent-fg;
 }
-/* Panels let the backdrop through by `--panel-alpha`. Popovers, dialogs and sticky headers keep the opaque surface. */
+/* Panels sit edge to edge, as the ruled cells on the sandb site: the layout draws the rules, the card adds no edge.
+   Panels let the backdrop through by `--panel-alpha`. Popovers, dialogs and sticky headers keep the opaque surface. */
 @utility card {
-  @apply rounded-[10px] shadow-[var(--card-shadow)];
+  @apply rounded-none;
   background-color: color-mix(in srgb, var(--c-surface) calc(var(--panel-alpha) * 100%), transparent);
 }
-/* Active title-bar tab: a small piece of the card surface on the canvas. Dark mode needs the edge, as surface and canvas are close. */
+/* Active title-bar tab: the cell joins the pane below it (same paper), with a bar of accent ink on top. */
 @utility tab-on {
-  @apply focus-ring bg-surface shadow-[0_1px_2px_rgba(28,27,25,.1),0_0_0_1px_rgba(28,27,25,.04)] dark:shadow-[0_0_0_1px_var(--c-line)];
+  @apply focus-ring bg-surface shadow-[inset_0_2px_0_var(--c-accent)];
 }
 /* Floating menus: unlike cards they need an edge, because they sit on top of other surfaces. */
 @utility popover {
-  @apply bg-surface rounded-lg border border-line shadow-[0_12px_32px_-8px_rgba(0,0,0,.3)];
+  @apply bg-surface rounded-lg border border-rule shadow-[0_12px_28px_-12px_rgba(20,24,18,.35)];
 }
 @utility input {
-  @apply h-8 w-full rounded-md bg-field border border-line px-2.5 text-base text-ink outline-none placeholder:text-faint focus:border-accent/70 focus:ring-3 focus:ring-accent/15 transition-[border-color,box-shadow];
+  @apply h-8 w-full rounded-md bg-field border border-rule px-2.5 text-base text-ink outline-none placeholder:text-faint focus:border-accent focus:ring-1 focus:ring-accent transition-[border-color,box-shadow];
 }
 @utility input-sm {
   @apply h-7 text-sm;
 }
-/* Native <select> kept for long dynamic lists: same look as `input`, with our chevron. Combine with `input` (+ `input-sm`). */
+/* Native <select> kept for long dynamic lists: same look as `input`, with our chevron. Combine with `input` (+ `input-sm`).
+   A data-URI SVG cannot read a token, so the chevron repeats the two `--c-faint` values from `:root` and `.dark`
+   (#64695d light, #94937f dark). If the token changes, change these strokes with it. */
 @utility select-native {
   @apply appearance-none cursor-pointer pr-7 bg-no-repeat bg-[length:12px_12px] bg-[position:right_0.5rem_center];
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236e6a63' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364695d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   &:where(.dark, .dark *) {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23928d85' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394937f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
+}
+/* Pane and section heading: mono capitals, as the labels on the sandb site ("POSTGRESQL QUERY"). */
+@utility eyebrow {
+  @apply font-mono text-2xs font-medium tracking-[.075em] uppercase;
 }
 /* Small sentence-case heading for groups, form fields and table columns. */
 @utility label {
   @apply text-xs font-medium text-muted;
 }
 @utility th {
-  @apply text-2xs font-medium text-faint;
+  @apply font-mono text-2xs font-normal text-faint;
 }
-/* Segmented control: `seg` on the track, `seg-item` + `seg-on` on the options. */
+/* Segmented control: `seg` on the track, `seg-item` + `seg-on` on the options. Ruled cells with the picked one
+   printed in solid ink, as the engine picker on the sandb site. */
 @utility seg {
-  @apply inline-flex items-center gap-0.5 rounded-md bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--c-line)];
+  @apply inline-flex items-stretch overflow-hidden rounded-md border border-rule divide-x divide-rule;
 }
 @utility seg-item {
-  @apply focus-ring h-6 rounded-[5px] px-2.5 text-sm font-medium text-muted hover:text-ink cursor-pointer;
+  @apply focus-ring h-6 px-2.5 text-sm font-medium text-muted hover:bg-hover hover:text-ink cursor-pointer transition-colors focus-visible:-outline-offset-2;
 }
 @utility seg-on {
-  @apply bg-raised text-ink shadow-[0_1px_2px_rgba(0,0,0,.12),0_0_0_1px_var(--c-line)] hover:text-ink;
+  @apply bg-accent text-accent-fg hover:bg-accent hover:text-accent-fg;
 }
 @utility kbd {
   @apply inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-line px-1 font-sans text-2xs leading-none text-faint;
 }
-/* Quiet pill; add a text color, e.g. `tag text-danger`. */
+/* A small printed stamp: mono text in a hairline box of its own color; add a text color, e.g. `tag text-danger`. */
 @utility tag {
-  @apply inline-flex h-[18px] items-center gap-1 rounded px-1.5 text-xs font-medium leading-none bg-hover;
+  @apply inline-flex h-[18px] items-center gap-1 rounded-sm border border-current/35 px-1.5 font-mono text-2xs font-medium leading-none;
 }
 /* Shows an upper-case value (READ, ERROR) in sentence case without changing the text. */
 @utility sentence {
@@ -291,7 +339,7 @@ html.glass .card .bg-sunken:not(:where(.dialog, .popover, thead.sticky) *, thead
   @apply fixed inset-0 z-dialog grid place-items-center bg-black/35 p-4 dark:bg-black/55;
 }
 @utility dialog {
-  @apply relative w-full overflow-hidden rounded-xl border border-line bg-surface shadow-[0_24px_64px_-16px_rgba(0,0,0,.45)];
+  @apply relative w-full overflow-hidden rounded-xl border border-rule bg-surface shadow-[0_24px_64px_-20px_rgba(20,24,18,.45)];
 }
 @utility dialog-head {
   @apply flex items-center gap-2.5 px-5 pt-4 pb-1 text-lg font-semibold;

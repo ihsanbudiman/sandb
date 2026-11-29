@@ -212,7 +212,7 @@
   {#if !ready}
     <div class="grid h-full place-items-center text-faint" role="status"><LoaderCircle size={15} class="motion-safe:animate-spin" /><span class="sr-only">Loading diagram…</span></div>
   {:else}
-    <div class="absolute top-2 right-4 z-sticky flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5 shadow-sm">
+    <div class="absolute top-2 right-4 z-sticky flex items-center gap-0.5 rounded-md border border-rule bg-raised p-0.5">
       <button class="btn btn-ghost size-6 p-0" title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZMIN} onclick={() => zoomTo(zoom / ZSTEP)}><ZoomOut size={13} /></button>
       <button class="btn btn-sm btn-ghost w-12 px-0 tabular-nums" title="Reset zoom to 100%" onclick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
       <button class="btn btn-ghost size-6 p-0" title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZMAX} onclick={() => zoomTo(zoom * ZSTEP)}><ZoomIn size={13} /></button>
@@ -244,7 +244,7 @@
         {@const cols = colsOf(n.key)}
         {#if p}
           <div
-            class="absolute flex flex-col overflow-hidden rounded-md border bg-surface text-sm shadow-sm {n.self ? 'border-accent' : 'border-line'} {top === n.key ? 'z-sticky' : ''}"
+            class="absolute flex flex-col overflow-hidden rounded-md border bg-surface text-sm {n.self ? 'border-accent' : 'border-rule'} {top === n.key ? 'z-sticky' : ''}"
             style="left:{p.x}px;top:{p.y}px;width:{W}px;height:{heightOf(n.key)}px"
           >
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -264,7 +264,7 @@
               <div class="truncate px-2 text-danger" style="line-height:{ROW}px" title={cols}>{cols}</div>
             {:else}
               {#each cols as c (c.name)}
-                <div class="flex items-center gap-1.5 px-2 {litCol(n.key, c.name) ? 'bg-accent/12' : ''}" style="height:{ROW}px">
+                <div class="flex items-center gap-1.5 px-2 {litCol(n.key, c.name) ? 'bg-active' : ''}" style="height:{ROW}px">
                   <span class="flex w-3 shrink-0 justify-center">
                     {#if c.isPk}<KeyRound size={12} class="text-accent" />{:else if fkCols.get(n.key)?.has(c.name)}<Link size={12} class="text-faint" />{/if}
                   </span>

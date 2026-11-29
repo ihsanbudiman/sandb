@@ -175,7 +175,7 @@
 
     {#if kind === 'query'}
       <!-- Query task -->
-      <div class="space-y-3 rounded-lg border border-line p-3">
+      <div class="space-y-3 rounded-lg border border-rule p-3">
         {#if saved.list.length}
           <label class="block">
             <span class="label mb-1.5 block">Load a saved query</span>
@@ -256,7 +256,7 @@
       </div>
     {:else}
       <!-- AI prompt task -->
-      <div class="space-y-3 rounded-lg border border-line p-3">
+      <div class="space-y-3 rounded-lg border border-rule p-3">
         <div>
           <span class="label mb-1.5 block">Databases</span>
           <ChatScope sources={pd.sources} onchange={(list) => (pd.sources = list)} placement="down" note="" />

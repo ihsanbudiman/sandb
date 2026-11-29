@@ -47,7 +47,7 @@
   {#snippet head()}<GitCommitHorizontal size={15} class="text-warn" />{/snippet}
 
   <p id="pending-tx-help" class="leading-relaxed text-muted">{action} ends the open transaction of {left.length === 1 ? 'this tab' : 'these tabs'}. Commit the changes or roll them back first.</p>
-  <ul class="mt-3 divide-y divide-line rounded-lg border border-line">
+  <ul class="mt-3 divide-y divide-line rounded-lg border border-rule">
     {#each left as t (t.id)}
       <li class="flex items-center gap-2 px-3 py-2">
         <span class="size-1.5 shrink-0 rounded-full bg-warn"></span>

@@ -208,9 +208,9 @@
   const placeholder = $derived(chat.pending ? 'Approve or deny the write above…' : ready ? (many ? 'Ask across these databases…' : 'Ask about your data…') : 'Add a database to ask about…');
 </script>
 
-<section class="card flex h-full min-h-0 w-full flex-col overflow-hidden">
+<section class="card flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface">
   <header class="flex h-pane-header shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
-    <span class="mr-1 text-lg font-semibold">{showHistory ? 'Chats' : 'Assistant'}</span>
+    <span class="eyebrow mr-1 text-muted">{showHistory ? 'Chats' : 'Assistant'}</span>
     <div class="flex-1"></div>
     {#if !showHistory}
       <button class="btn btn-ghost btn-on size-7 p-0" onclick={toggleSteps} aria-pressed={!stepsExpanded} title={stepsExpanded ? `Hide steps, show only results (${KEYS.toggleSteps.hint})` : `Show steps (${KEYS.toggleSteps.hint})`} aria-label={stepsExpanded ? 'Hide steps' : 'Show steps'}><ListCollapse size={15} /></button>
