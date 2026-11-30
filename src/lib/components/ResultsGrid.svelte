@@ -725,6 +725,7 @@
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'c' || editing || !result) return;
     // A text selection inside a cell belongs to the native copy event (copySelection), not to cell/block copy.
     if (selectedGridCell()) return;
+    if (mongoDocs && view === 'json') return;
     if (hasRows || hasCols) {
       e.preventDefault();
       copyText(copyBlockText(), 'Copied selection');
@@ -934,7 +935,13 @@
     copyText(lines.join('\n'), 'Copied column');
   }
 
+  function copyDocuments() {
+    const docs = result?.documents ?? [];
+    copyText(copyValue(docs), `Copied ${rowCountText(docs.length)}`);
+  }
+
   function copyTable(headers = false) {
+    if (mongoDocs && view === 'json') return copyDocuments();
     const { pickedRows, cols, scoped } = copyScope();
     copyText(rowsText(pickedRows, cols, headers), scoped ? 'Copied selection' : `Copied ${rowCountText(pickedRows.length)}`);
   }
@@ -1379,10 +1386,14 @@
 {#if copyMenu}
   {@const scoped = hasRows || hasCols}
   <Menu anchor={copyMenu.anchor} align="end" label="Copy results" class="w-64" onclose={() => (copyMenu = null)}>
-    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable()}><Copy size={13} /> <span class="flex-1">Copy {scoped ? 'selection' : mongoConn ? 'documents' : 'rows'}</span>{#if scoped}<kbd class="kbd">{shortcutHint('Mod-c')}</kbd>{/if}</button>
-    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable(true)}><Copy size={13} /> Copy {scoped ? 'selection' : mongoConn ? 'documents' : 'rows'} with headers</button>
-    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyCsv}><Copy size={13} /> Copy as CSV</button>
-    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyColumnNames}><Copy size={13} /> Copy column names</button>
+    {#if mongoDocs && view === 'json'}
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyDocuments}><Copy size={13} /> Copy documents as JSON</button>
+    {:else}
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable()}><Copy size={13} /> <span class="flex-1">Copy {scoped ? 'selection' : mongoConn ? 'documents' : 'rows'}</span>{#if scoped}<kbd class="kbd">{shortcutHint('Mod-c')}</kbd>{/if}</button>
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable(true)}><Copy size={13} /> Copy {scoped ? 'selection' : mongoConn ? 'documents' : 'rows'} with headers</button>
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyCsv}><Copy size={13} /> Copy as CSV</button>
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyColumnNames}><Copy size={13} /> Copy column names</button>
+    {/if}
   </Menu>
 {/if}
 

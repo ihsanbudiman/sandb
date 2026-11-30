@@ -64,3 +64,18 @@ test('completion inside $elemMatch uses paths relative to the array element', as
   await expect(completion).toContainText('sku');
   await expect(completion).not.toContainText('items.sku');
 });
+
+test('JSON view copies full MongoDB documents', async ({ page, context, browserName }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
+  await openMongoCollection(page, 'orders');
+  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Copy documents as JSON', exact: true }).click();
+
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  const docs = JSON.parse(text) as { items?: Record<string, unknown>[] }[];
+  const withItems = docs.find((doc) => Array.isArray(doc.items) && doc.items.length > 0);
+  expect(withItems).toBeTruthy();
+  expect(withItems!.items![0]).toHaveProperty('sku');
+  await expect(page.getByText(/^Copied \d+ documents$/, { exact: true })).toBeVisible();
+});
