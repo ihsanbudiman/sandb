@@ -49,8 +49,9 @@ export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
 export APPLE_SIGNING_IDENTITY="$IDENTITY"
 
 out="src-tauri/target/release-upload/$tag"
-rm -rf "$out"
-mkdir -p "$out"
+logdir="src-tauri/target/release-logs/$tag"
+rm -rf "$out" "$logdir"
+mkdir -p "$out" "$logdir"
 
 step "Build frontend"
 pnpm build
@@ -72,7 +73,7 @@ for spec in "aarch64-apple-darwin aarch64 darwin-aarch64" "x86_64-apple-darwin x
   TAURI_CONFIG='{"build":{"beforeBuildCommand":""}}' \
     cargo build --manifest-path src-tauri/Cargo.toml --bins \
     --features tauri/custom-protocol --release --target "$target" \
-    2>&1 | tee "$out/compile-$target.log"
+    2>&1 | tee "$logdir/compile-$target.log"
 
   step "Bundle $target"
   pnpm tauri build --target "$target" --config '{"build":{"beforeBuildCommand":""}}'
