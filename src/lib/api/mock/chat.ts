@@ -162,7 +162,7 @@ async function reply(request: ChatRequest, script: Script, emit: (e: ChatEvent) 
   }
 
   if (/\bdata quality\b/i.test(text)) {
-    const wanted = /check\s+[`"']?([\w.]+)[`"']?\s+for\s+data quality/i.exec(text)?.[1];
+    const wanted = /check\s+[`"']?([\w.]+)[`"']?\s+for\s+data quality/i.exec(text)?.[1]?.split('.').at(-1);
     const target = (wanted ? tables.find((t) => t.toLowerCase() === wanted.toLowerCase()) : undefined) ?? tables[0];
     const data = tableData(schema, target);
     const rows = [...data.base, ...data.added];
