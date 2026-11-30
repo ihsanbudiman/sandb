@@ -148,6 +148,12 @@ test('cell text stays selectable for copying', async ({ page, context, browserNa
   await page.keyboard.press(`${mod}+c`);
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
 
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString() ?? '')).toBe('');
+  const nextText = await page.locator('#query-results tr[data-row="0"] td').nth(2).locator('[data-cell]').innerText();
+  await page.keyboard.press(`${mod}+c`);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(nextText);
+
   await value.selectText();
   const full = await page.evaluate(() => getSelection()?.toString() ?? '');
   await value.click({ button: 'right' });

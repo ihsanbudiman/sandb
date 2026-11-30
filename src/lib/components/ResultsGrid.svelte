@@ -858,6 +858,10 @@
     copyMenu = copyMenu?.anchor === e.currentTarget ? null : { anchor: e.currentTarget };
   }
 
+  function clearGridTextSelection() {
+    if (selectedGridCell()) getSelection()?.removeAllRanges();
+  }
+
   function cellKey(e: KeyboardEvent & { currentTarget: HTMLTableCellElement }, r: GridRow, c: string) {
     const cell = e.currentTarget;
     if (e.target !== cell) return;
@@ -869,6 +873,7 @@
       const target = Number(cell.parentElement?.dataset.row) + (e.key === 'ArrowUp' ? -1 : 1);
       if (!(target >= 0 && target < rows.length)) return;
       e.preventDefault();
+      clearGridTextSelection();
       // The target row can be outside the rendered window: scroll it into range first.
       if (scroller && (target < firstShown || target >= endShown)) {
         scroller.scrollTop = e.key === 'ArrowUp' ? target * rowHeight : scroller.scrollTop + rowHeight;
@@ -880,6 +885,7 @@
     }
     if (next instanceof HTMLTableCellElement) {
       e.preventDefault();
+      clearGridTextSelection();
       next.focus();
     }
   }
