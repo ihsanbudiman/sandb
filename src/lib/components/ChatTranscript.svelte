@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Ban, BookOpen, Braces, Check, ChartColumn, ChevronDown, ChevronRight, Clock, Copy, FileCode, FileDown, FileSpreadsheet, LoaderCircle, ListTree, RotateCw, Sparkles, Table2, TriangleAlert, X } from '@lucide/svelte';
+  import { ArrowRight, Ban, BookOpen, Braces, Check, ChartColumn, ChevronDown, ChevronRight, Clock, Compass, Copy, FileCode, FileDown, FileSpreadsheet, LoaderCircle, ListTree, RotateCw, Sparkles, Table2, TriangleAlert, X } from '@lucide/svelte';
   import Markdown from './Markdown.svelte';
   import TargetBadge from './TargetBadge.svelte';
   import { ApiError, type Row } from '../api';
   import { chat, decide, rerun } from '../chat.svelte';
-  import { isActivityPart, lastToolIndex, replyText, type Msg, type ToolPart } from '../chatModel';
+  import { isActivityPart, lastToolIndex, replyText, type ChatSuggestion, type Msg, type ToolPart } from '../chatModel';
   import { destructive, isChartTool, isDescribeTool, isReadTool, mongoStep, mongoTag, redisStep, startingLabel, STATUS_LABEL, STATUS_TEXT, STATUS_TONE, TOOL_LABEL } from '../chatTools';
   import { argsOf, blocks, busy, chatDatabaseLabel, duration, fenceSource, lastQuery, mongoInReply, numeric, replyMs, sourceLabel, stepTarget, toolMs, type Block } from '../chatParts';
   import { connOf, dbOf, type Conn, type Source } from '../connections.svelte';
@@ -35,7 +35,7 @@
     many: boolean;
     showSteps: boolean | null;
     activeSource: Source | undefined;
-    suggestions: { text: string; write?: boolean }[];
+    suggestions: ChatSuggestion[];
     oninsert: (sql: string, source?: Source) => void;
     onrun: (sql: string, source?: Source) => void;
     onrunmenu: (sql: string, anchor: HTMLElement, source?: Source) => void;
@@ -45,6 +45,7 @@
   } = $props();
 
   const redisEditor = $derived(!!activeSource && connOf(activeSource)?.engine === 'redis');
+  const suggestionIcon = { explore: Compass, answer: Sparkles, chart: ChartColumn, write: TriangleAlert };
 
   let list = $state<HTMLDivElement>();
   let stream = $state<HTMLDivElement>();
@@ -155,13 +156,20 @@
   {#if messages.length === 0}
     <div class="pt-8">
       <div class="grid size-8 place-items-center rounded-md bg-accent/12 text-accent"><Sparkles size={15} /></div>
-      <h2 class="mt-4 text-[28px] leading-[1.05] font-medium tracking-[-0.06em]">Ask about <em class="font-serif font-normal tracking-[-0.04em]">your data.</em></h2>
-      <p class="mt-1 text-sm leading-relaxed text-muted">The assistant can read the schema of the databases below and run read-only queries. Add more databases to ask across them. It cannot change data unless you turn on write mode.</p>
-      <!-- A ruled list, as the rows of the sandb site's example tables. -->
-      <div class="mt-5 divide-y divide-line border-y border-rule">
+      <h2 class="mt-4 text-[28px] leading-[1.05] font-medium tracking-[-0.06em]">Let’s explore <em class="font-serif font-normal tracking-[-0.04em]">your data.</em></h2>
+      <p class="mt-1 text-sm leading-relaxed text-muted">I’ll inspect the live schema, run guarded reads, and explain what I find in plain language. Add databases below to compare them; nothing changes unless you turn on write mode and approve it.</p>
+      <p class="eyebrow mt-5 text-faint">Start here</p>
+      <!-- A ruled list, as the rows of the sandb site's example tables, with the outcome of each CTA spelled out. -->
+      <div class="mt-1 divide-y divide-line border-y border-rule">
         {#each suggestions as s}
-          <button class="focus-ring flex w-full items-center px-1 py-2.5 text-left text-sm text-muted hover:bg-hover hover:text-accent" onclick={() => onsubmit(s.text)}>
-            {s.text}
+          {@const Icon = suggestionIcon[s.kind]}
+          <button class="focus-ring group flex w-full items-center gap-2.5 px-1 py-2.5 text-left hover:bg-hover" onclick={() => onsubmit(s.text)}>
+            <Icon size={13} class="shrink-0 {s.kind === 'write' ? 'text-warn' : 'text-accent'}" />
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-medium text-ink group-hover:text-accent">{s.text}</span>
+              <span class="mt-0.5 block text-xs leading-snug text-muted">{s.detail}</span>
+            </span>
+            <ArrowRight size={13} class="shrink-0 text-faint group-hover:text-accent" />
           </button>
         {/each}
       </div>
