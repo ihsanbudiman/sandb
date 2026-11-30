@@ -26,7 +26,9 @@ test('the MongoDB filter uses a Compass-style document with field completion', a
   await expect(completion).toContainText('address.city');
 
   await page.keyboard.type('add');
+  await expect(input(page)).toHaveText('{add}');
   await expect(completion).toContainText('address.city');
+  await expect(completion).not.toContainText('created_at');
   await expect(completion.locator('li').first()).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Tab');
   await expect(input(page)).toHaveText('{"address.city"}');
@@ -35,6 +37,8 @@ test('the MongoDB filter uses a Compass-style document with field completion', a
 test('Enter applies a MongoDB filter document and Reset restores the collection', async ({ page }) => {
   await openMongoCustomers(page);
   await input(page).fill("{ country: 'DE' }");
+  await expect(input(page)).toHaveText("{ country: 'DE' }");
+  await expect(page.getByRole('button', { name: 'Find', exact: true })).toBeEnabled();
   await page.keyboard.press('Enter');
 
   await expect(results(page)).toContainText('Maria Lubin');
