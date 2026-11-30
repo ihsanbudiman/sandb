@@ -55,6 +55,12 @@ mkdir -p "$out"
 step "Build frontend"
 pnpm build
 
+# Tauri exports MACOSX_DEPLOYMENT_TARGET before running cargo. Match it here so the
+# direct compiles below are cache hits for the bundling invocations. Missing means the
+# same default as Tauri; null in the config means the variable stays unset.
+macos_target=$(node -e 'const c=require("./src-tauri/tauri.conf.json"); const v=c.bundle?.macos?.minimumSystemVersion; process.stdout.write(v === null ? "" : (v || "10.13"))')
+[ -z "$macos_target" ] || export MACOSX_DEPLOYMENT_TARGET="$macos_target"
+
 # The frontend is already built, so the empty hook keeps the Tauri invocations below
 # from writing dist/ again. Compile through the same cargo command Tauri runs, including
 # its custom-protocol feature and TAURI_CONFIG override, so bundling reuses these objects
