@@ -187,6 +187,27 @@ async function reply(request: ChatRequest, script: Script, emit: (e: ChatEvent) 
     return;
   }
 
+  // A diagram script: the same events the real assistant would stream for render_diagram.
+  if (/\b(?:flowchart|flow\s+chart|diagram|sequence\s+diagram|er\s+diagram)\b/i.test(text)) {
+    const sequence = /\bsequence\b/i.test(text);
+    const er = /\ber\s*diagram|\ber\b|\bschema\s+diagram|\brelate|\brelation/i.test(text);
+    const broken = /\bbroken\b|\binvalid\b/i.test(text);
+    const diagram = broken
+      ? 'flowchart TD\n  A[Unclosed --> B\n  B --> {nope}'
+      : sequence
+        ? 'sequenceDiagram\n  participant U as User\n  participant A as Assistant\n  participant D as Database\n  U->>A: Ask about revenue\n  A->>D: run_read_query\n  D-->>A: rows\n  A->>U: Answer with a chart'
+        : er
+          ? 'erDiagram\n  CUSTOMERS ||--o{ ORDERS : places\n  ORDERS ||--|{ ORDER_ITEMS : contains\n  PRODUCTS ||--o{ ORDER_ITEMS : "ordered in"\n  CUSTOMERS {\n    integer id\n    text name\n    text email\n  }\n  ORDERS {\n    integer id\n    integer customer_id\n    text status\n    numeric total\n  }'
+          : 'flowchart TD\n  A[Question] --> B{Needs live data?}\n  B -- Yes --> C[run_read_query]\n  C --> D[Answer with evidence]\n  B -- No --> D\n  D --> E{Chart or diagram?}\n  E -- Chart --> F[render_chart]\n  E -- Diagram --> G[render_diagram]\n  E -- Neither --> H[Markdown answer]';
+    const title = sequence ? 'How a question becomes an answer' : er ? 'How the tables relate' : 'How the assistant answers';
+    const d = call('diagram', 'render_diagram', { diagram, title });
+    await waiting(700);
+    emit({ type: 'diagram', id: d, diagram, title });
+    done(d, `Diagram · ${title}`);
+    await stream(broken ? 'The model sent text the renderer rejects; the error shows in place of the picture.' : `Here is the diagram. ${er ? 'It shows how the main tables relate, one customers row to many orders.' : 'It maps the steps of the flow.'} Ask for a chart if you want the numbers behind it.`);
+    return;
+  }
+
   // A table named in the message ("table notes", "from notes", "from table notes"), else any table name in the text.
   const named = /\b(?:from|table)\s+(?:table\s+)?[`"']?(\w+)/i.exec(text)?.[1];
   const findTable = (name: string) => tables.find((t) => t.toLowerCase() === name.toLowerCase());

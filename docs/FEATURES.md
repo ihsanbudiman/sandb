@@ -55,6 +55,7 @@
 - For Redis, the assistant and MCP share the same read guard. It refuses writes, `KEYS`, blocking commands, and some commands that show private server details. A Redis write that the assistant proposes needs your approval.
   The editor and user-written query schedules can read those server details if the Redis account has permission.
 - The assistant makes bar, line, area, pie and scatter charts.
+- Ask for a flowchart, ER diagram, sequence diagram or state diagram, and the assistant draws it in the chat as a Mermaid diagram. An ER diagram uses the exact table and column names of the schema. Diagrams render locally; no row values leave the app for them.
 - Ask for a report, and the assistant writes one document with a summary, charts and tables.
 - Skills give the assistant extra instructions for one database or one task. sandb has 14 built-in skills: PostgreSQL, MySQL and MariaDB, SQLite, MongoDB aggregation, and Redis commands; performance tuning for each of these five database engines; and general query tuning, data quality, time series and schema review. The assistant sees only the skills for the databases of the chat, and loads a skill when your question matches its description. Type `/` in the chat box to pick one or more skills yourself.
 - Run `EXPLAIN ANALYZE` yourself in the editor, then click **Review with AI** under the plan. The assistant reviews the plan, but it cannot run `EXPLAIN ANALYZE` itself.

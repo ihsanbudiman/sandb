@@ -151,7 +151,7 @@ truncated?: boolean, error?: AppError, } | { "type": "write_preview", id: string
 /**
  * More rows exist than `rows` holds.
  */
-truncated: boolean, } | { "type": "error", error: AppError, } | { "type": "done" };
+truncated: boolean, } | { "type": "diagram", id: string, diagram: string, title?: string, } | { "type": "error", error: AppError, } | { "type": "done" };
 
 export type ChatRequest = { 
 /**
@@ -679,7 +679,7 @@ export type TestConnectionArgs = { input: ConnectionInput, password: string | nu
 
 export type TestResult = { serverVersion: string, latencyMs: number, topology?: Topology, };
 
-export type ToolKind = "list" | "describe" | "read" | "chart" | "write" | "skill" | "other";
+export type ToolKind = "list" | "describe" | "read" | "chart" | "diagram" | "write" | "skill" | "other";
 
 export type ToolResultData = { 
 /**

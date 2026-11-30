@@ -1,8 +1,9 @@
-// One assistant reply as a PDF: its Markdown text and its charts, in order. Tool steps stay out.
+// One assistant reply as a PDF: its Markdown text, its charts and its diagrams, in order. Tool steps stay out.
+import DOMPurify from 'dompurify';
 import { marked, type Token, type Tokens } from 'marked';
 import { jsPDF } from 'jspdf';
 import { api } from './api';
-import { answerParts, type ChartPart, type Part } from './chatModel';
+import { answerParts, type ChartPart, type DiagramPart, type Part } from './chatModel';
 
 const PAGE_MARGIN = 50;
 const BODY = 10.5;
@@ -272,6 +273,51 @@ class Writer {
     this.y += 10;
   }
 
+  /** Mermaid text as an inline diagram: pele draws it with the print colors, svg2pdf places it. */
+  async diagram(part: DiagramPart) {
+    const [{ render }, { svg2pdf }] = await Promise.all([import('pele'), import('svg2pdf.js')]);
+    let svg: string;
+    try {
+      // svg2pdf resolves no CSS variables, and the browser itself treats fill="var(--_s)" in a
+      // presentation attribute as invalid. The print colors go in as literal hex: every
+      // var(--_x) and var(--pele-x) reference is replaced, and `rx` in a style (pele's way to
+      // keep the radius a variable) becomes the attribute svg2pdf can read.
+      svg = printDiagram(
+        render(printableDiagram(part.diagram), {
+          maxWidth: 720,
+          fontFamily: 'helvetica',
+          responsive: false,
+        }).svg,
+      );
+    } catch {
+      // A diagram the renderer rejects keeps its source as a code block, so nothing is lost.
+      this.block({ type: 'code', lang: 'mermaid', text: part.diagram, raw: part.diagram } as Tokens.Code, PAGE_MARGIN, this.width);
+      return;
+    }
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-10000px;top:0;';
+    // Model output is untrusted, offscreen or not: the same sanitizing as the chat view.
+    host.innerHTML = DOMPurify.sanitize(svg, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      FORBID_TAGS: ['foreignObject', 'image', 'use', 'a'],
+    });
+    document.body.append(host);
+    const node = host.firstElementChild as Element;
+    const width = Number(node.getAttribute('width')) || 720;
+    const height = Number(node.getAttribute('height')) || width * 0.5;
+    // Never wider than the page; a tall diagram keeps its ratio down to a readable size.
+    const scale = Math.min(1, this.width / width, (this.bottom - PAGE_MARGIN) / height);
+    const w = width * scale;
+    const h = height * scale;
+    try {
+      this.room(h + 12);
+      await svg2pdf(node, this.doc, { x: PAGE_MARGIN + (this.width - w) / 2, y: this.y, width: w, height: h });
+    } finally {
+      host.remove();
+    }
+    this.y += h + 14;
+  }
+
   async chart(part: ChartPart) {
     const [{ chartSvg }, { svg2pdf }] = await Promise.all([import('./charts'), import('svg2pdf.js')]);
     const height = this.width * 0.5;
@@ -318,6 +364,85 @@ function printable(p: ChartPart): ChartPart {
   };
 }
 
+// The PDF paper is light, so a diagram always draws in the print colors: the variables that the
+// chat panel sets in dark mode must not reach it. svg2pdf resolves no CSS variables, so the
+// pele variables become literal values before the drawing is parsed.
+const PELE_PRINT_INK: Record<string, string> = {
+  '--pele-bg': SUNKEN,
+  '--pele-fg': INK,
+  '--pele-muted': MUTED,
+  '--pele-line': INK,
+  '--pele-surface': '#fbf9f2',
+  '--pele-surface-alt': SUNKEN,
+  '--pele-border': LINE,
+  '--pele-accent': '#1c4592',
+  '--pele-radius': '4px',
+  '--pele-font': 'helvetica',
+  '--pele-font-mono': 'courier',
+  '--pele-series-1': '#1c4592',
+  '--pele-series-2': '#a43020',
+  '--pele-series-3': '#126042',
+  '--pele-series-4': '#c08a2a',
+  '--pele-series-5': '#5a4691',
+  '--pele-series-6': '#2f7f86',
+  '--pele-series-7': '#8a4a12',
+  '--pele-series-8': '#6b7a2a',
+  // The text on fills the source sets, as in the app: dark ink on light fills, cream on dark ones.
+  '--pele-fg-on-light': INK,
+  '--pele-fg-on-dark': '#fff9e8',
+  // Titles and bold text print bold, as the report headings do. Some charts use these
+  // variables directly, some go through the --_tw/--_w/--_hw aliases.
+  '--pele-title-weight': 'bold',
+  '--pele-heading-weight': 'bold',
+  '--pele-bold-weight': 'bold',
+};
+// Pele's internal aliases, as the root style maps them: `--_bg:var(--pele-bg,#fff)` and so on.
+const PELE_ALIASES: Record<string, string> = {
+  _bg: '--pele-bg',
+  _fg: '--pele-fg',
+  _m: '--pele-muted',
+  _l: '--pele-line',
+  _s: '--pele-surface',
+  _a: '--pele-surface-alt',
+  _b: '--pele-border',
+  _c: '--pele-accent',
+  _r: '--pele-radius',
+  _fm: '--pele-font-mono',
+  // The font weights print as bold, as the headings of the report do.
+  _w: '--pele-bold-weight',
+  _tw: '--pele-title-weight',
+  _hw: '--pele-heading-weight',
+};
+
+/**
+ * The diagram's SVG with every CSS variable resolved to its print value, for svg2pdf, which
+ * evaluates no var() and reads `rx` in a style as a bad length. Two passes: the aliases inside
+ * the radius style resolve first, then every `rx` in a style becomes the attribute.
+ */
+export function printDiagram(svg: string): string {
+  let out = svg;
+  for (const [alias, pele] of Object.entries(PELE_ALIASES)) {
+    const value = PELE_PRINT_INK[pele];
+    if (!value) continue;
+    out = out.replaceAll(new RegExp(`var\\(--${alias}\\)`, 'g'), value);
+  }
+  for (const [pele, value] of Object.entries(PELE_PRINT_INK)) {
+    out = out.replaceAll(new RegExp(`var\\(${pele}(?:,[^)]*)?\\)`, 'g'), value);
+  }
+  // `rx` in a style is pele's way to keep the radius a variable. It is a valid CSS property but
+  // svg2pdf reads it as a length of the rect and fails on what it cannot parse, so the printed
+  // rect carries the radius as an attribute instead, whatever else the style holds.
+  return out.replace(/ style="rx:([^";]+)(;[^"]*)?"/g, (_m, radius: string, rest: string | undefined) => ` rx="${parseFloat(radius) || 0}"${rest ? ` style="${rest.slice(1)}"` : ''}`);
+}
+
+/** Diagram labels are text the PDF fonts must cover, as chart labels are. */
+function printableDiagram(diagram: string): string {
+  return diagram
+    .split('\n')
+    .map((line) => pdfText(line))
+    .join('\n');
+}
+
 export async function replyPdf({ title, meta, parts: transcript }: ReportInput): Promise<{ bytes: Uint8Array<ArrayBuffer>; title: string }> {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const w = new Writer(doc);
@@ -343,6 +468,8 @@ export async function replyPdf({ title, meta, parts: transcript }: ReportInput):
       for (const t of docs[i]!) if (t !== own) w.block(t);
     } else if (p.kind === 'chart') {
       await w.chart(p);
+    } else if (p.kind === 'diagram') {
+      await w.diagram(p);
     }
   }
 

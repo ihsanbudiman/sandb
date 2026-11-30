@@ -353,6 +353,9 @@ async function liveReply(msg: Msg, text: string, sources: Source[], history: Cha
       case 'chart':
         msg.parts.push({ kind: 'chart', spec: e.spec, columns: e.columns, rows: e.rows, truncated: e.truncated });
         break;
+      case 'diagram':
+        msg.parts.push({ kind: 'diagram', diagram: e.diagram, title: e.title });
+        break;
       case 'tool_result': {
         const step = steps.get(e.id);
         if (!step) break;

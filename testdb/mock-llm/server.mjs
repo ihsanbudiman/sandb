@@ -14,6 +14,9 @@ const toolScenarios = {
   bypass: ['run_read_query', { sql: 'DELETE FROM orders' }],
   write: ['propose_write', { sql: "UPDATE orders SET status = 'shipped' WHERE id = 1" }],
   chart: ['render_chart', { sql: 'SELECT status, count(*) AS orders FROM orders GROUP BY status ORDER BY status', type: 'bar', title: 'Orders by status', x: 'status', y: ['orders'] }],
+  diagram: ['render_diagram', { diagram: 'flowchart TD\n  A[Question] --> B{Needs data?}\n  B -- Yes --> C[run_read_query]\n  C --> D[Answer]\n  B -- No --> D', title: 'How the assistant answers' }],
+  // Bad Mermaid on purpose: the tool must refuse it, and the model is told why.
+  'bad diagram': ['render_diagram', { diagram: 'A[Start] --> B' }],
 };
 // MongoDB scenarios on the seed database shop_staging. "mongo write" and "mongo out" use the
 // first it_* name in the message as their scratch collection (default it_mock).
@@ -46,7 +49,8 @@ const redisMixedSteps = [
   ['run_redis_read', { source: 'db2', command: 'GET greeting' }],
 ];
 // Check the engine-specific keywords before their generic forms.
-const keywords = ['error', 'slow', 'redis mixed', 'mixed', 'redis keys', 'redis settings', 'redis write', 'redis chart', 'redis read', 'mongo out', 'mongo write', 'mongo chart', 'mongo read', 'bypass', 'write', 'chart', 'describe', 'count', 'list'];
+// 'bad diagram' comes before 'diagram': both match the shorter keyword.
+const keywords = ['error', 'slow', 'redis mixed', 'mixed', 'redis keys', 'redis settings', 'redis write', 'redis chart', 'redis read', 'mongo out', 'mongo write', 'mongo chart', 'mongo read', 'bypass', 'write', 'bad diagram', 'diagram', 'chart', 'describe', 'count', 'list'];
 
 let seq = 0;
 const nextId = (p) => `${p}_${Date.now().toString(36)}${(++seq).toString(36)}`;

@@ -221,6 +221,14 @@
               {:catch e}
                 <p class="text-danger" role="alert">Could not load the chart: {ApiError.from(e).message}</p>
               {/await}
+            {:else if p.kind === 'diagram'}
+              {#await import('./DiagramView.svelte')}
+                <p class="grid h-72 place-items-center text-muted" role="status">Loading diagram…</p>
+              {:then { default: DiagramView }}
+                <DiagramView part={p} />
+              {:catch e}
+                <p class="text-danger" role="alert">Could not load the diagram: {ApiError.from(e).message}</p>
+              {/await}
             {:else if p.kind === 'error'}
               <p class="flex items-start gap-2 leading-relaxed text-danger"><TriangleAlert size={13} class="mt-1 shrink-0" /><span class="min-w-0 break-words">{p.text}</span></p>
             {/if}
@@ -410,7 +418,7 @@
             {/if}
           {:else}
             {@const text = replyText(m.parts)}
-            {@const printable = !!text || m.parts.some((x) => x.kind === 'chart')}
+            {@const printable = !!text || m.parts.some((x) => x.kind === 'chart' || x.kind === 'diagram')}
             {@const q = !expanded ? lastQuery(m.parts) : undefined}
             {#if q}
               {@const qc = (q.p.source && connOf(q.p.source)) || scopeConns[0]}

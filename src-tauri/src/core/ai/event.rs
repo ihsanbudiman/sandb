@@ -22,6 +22,8 @@ pub enum ToolKind {
     Read,
     /// A read whose rows the UI draws as a chart.
     Chart,
+    /// Mermaid text the UI draws as a diagram; no database is involved.
+    Diagram,
     /// A proposed write, approved or denied by the user.
     Write,
     /// `load_skill`: the instructions of one built-in skill.
@@ -114,6 +116,15 @@ pub enum ChatEvent {
         rows: Vec<Vec<Value>>,
         /// More rows exist than `rows` holds.
         truncated: bool,
+    },
+    /// The Mermaid text of a `render_diagram` call, sent before its `tool_result`. The UI draws
+    /// it; the backend only checks its shape.
+    Diagram {
+        id: String,
+        diagram: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        title: Option<String>,
     },
     Error {
         error: AppError,

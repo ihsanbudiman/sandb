@@ -4,6 +4,8 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+- New: the assistant draws diagrams. Ask for a flowchart, ER diagram, sequence diagram or state diagram, and the reply shows it as a picture in the chat. ER diagrams use the exact table and column names of the schema. Diagrams render locally with the open-source Pele renderer, and they are in the PDF export of the reply.
+
 ## [0.17.0] - 2026-11-29
 
 - New: a new look. sandb uses paper and ink colors, the Geist fonts and a new app icon, in light and dark mode. The production signals (red tab, red line and production stamp) stay as strong as before.

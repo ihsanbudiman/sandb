@@ -8,6 +8,7 @@ export const TOOL_LABEL: Record<string, string> = {
   describe: 'Describe table',
   read: 'Read query',
   chart: 'Chart',
+  diagram: 'Diagram',
   write: 'Proposed write',
   skill: 'Skill',
 };
@@ -33,6 +34,8 @@ export function startingLabel(kind: ToolKind | undefined, name: string): string 
       return 'Reading schema…';
     case 'chart':
       return 'Preparing chart…';
+    case 'diagram':
+      return 'Drawing diagram…';
     case 'write':
       return 'Preparing change…';
     case 'skill':

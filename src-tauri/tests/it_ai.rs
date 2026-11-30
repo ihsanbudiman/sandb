@@ -208,6 +208,67 @@ async fn chart_scenario_sends_rows_to_the_ui_only() {
     assert!(!t.contains(status), "{t}");
 }
 
+/// The diagram tool reads no database: its text streams to the UI as it is, and the model is
+/// told the picture is shown. A text the renderer cannot use is refused before anything draws.
+#[tokio::test]
+async fn diagram_scenario_streams_the_mermaid_text() {
+    let ctx = setup(Privacy::Results, false);
+    let events = chat(&ctx, "draw a diagram of the flow", false).await;
+    assert_terminal(&events);
+    assert_eq!(events.last(), Some(&ChatEvent::Done));
+    let (name, args, result) = tool(&events);
+    assert_eq!(name, "render_diagram");
+    assert!(args["diagram"].as_str().unwrap().starts_with("flowchart TD"), "{args:?}");
+    match result {
+        ChatEvent::ToolResult { ok, summary, .. } => {
+            assert!(ok, "{result:?}");
+            assert_eq!(summary, "Diagram · How the assistant answers");
+        }
+        _ => unreachable!(),
+    }
+    // The diagram comes before its result, as the chart does, so the UI can draw it in place.
+    let at = |f: fn(&ChatEvent) -> bool| events.iter().position(f).unwrap();
+    assert!(
+        at(|e| matches!(e, ChatEvent::Diagram { .. }))
+            < at(|e| matches!(e, ChatEvent::ToolResult { .. }))
+    );
+    let Some(ChatEvent::Diagram { diagram, title, .. }) =
+        events.iter().find(|e| matches!(e, ChatEvent::Diagram { .. }))
+    else {
+        unreachable!()
+    };
+    assert!(diagram.contains("A[Question] --> B{Needs data?}"), "{diagram}");
+    assert_eq!(title.as_deref(), Some("How the assistant answers"));
+    // The model is told the diagram is shown, so it can report it in the answer.
+    let t = text(&events);
+    assert!(t.contains("Shown to the user"), "{t}");
+}
+
+#[tokio::test]
+async fn bad_diagram_is_refused_before_anything_draws() {
+    let ctx = setup(Privacy::Results, false);
+    let events = chat(&ctx, "draw a bad diagram", false).await;
+    assert_terminal(&events);
+    let (name, _, result) = tool(&events);
+    assert_eq!(name, "render_diagram");
+    match result {
+        ChatEvent::ToolResult { ok, error, .. } => {
+            assert!(!ok);
+            let e = error.as_ref().unwrap();
+            assert_eq!(e.code, ErrorCode::InvalidInput);
+            assert!(e.message.contains("first line"), "{}", e.message);
+        }
+        _ => unreachable!(),
+    }
+    // No diagram event reached the UI.
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, ChatEvent::Diagram { .. })),
+        "{events:#?}"
+    );
+}
+
 async fn order_1_status(ctx: &Ctx) -> Value {
     let r = ops::run_ai_read(&ctx.st, &ctx.conn.id, None, "SELECT status FROM orders WHERE id = 1", ReadLimits::default(), )
     .await

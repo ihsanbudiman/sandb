@@ -77,7 +77,7 @@ pub fn system_prompt(p: &PromptInput<'_>) -> String {
     let eng = p.engines;
     let mut s = String::with_capacity(
         SUMMARY_MAX_BYTES
-            + 6000
+            + 7500
             + 400 * p.sources.len()
             + p.picked.iter().map(|k| k.body.len()).sum::<usize>(),
     );
@@ -208,9 +208,19 @@ pub fn system_prompt(p: &PromptInput<'_>) -> String {
          Text and Markdown tables are not charts. Use line or area for trends, bar for comparisons, \
          pie for shares, and scatter for pairs of numbers. Aggregate and sort the data. Use exact names for x and y."
     );
+    s.push_str(
+        "- For a flowchart, sequence diagram, state diagram, ER diagram or any other diagram, call \
+         render_diagram in this reply with the full Mermaid text. A ```mermaid code block is not a \
+         diagram: the user cannot see it as a picture. Use erDiagram for how tables relate (exact \
+         table and column names), sequenceDiagram for messages over time, stateDiagram for states, \
+         and flowchart for other steps, decisions and flows. Few nodes and short labels render best; \
+         verify facts with a read first instead of inventing them.\n",
+    );
     let _ = writeln!(
         s,
-        "- Report a chart or query result only after its tool succeeds in this reply. If it fails, say so."
+        "- Report a chart, diagram or query result only after its tool succeeds in this reply. If it fails, say so. \
+         When render_diagram rejects the text, fix it and call it once more; if it still fails, show the \
+         Mermaid text in a ```mermaid code block and say it did not render."
     );
     let _ = writeln!(
         s,
@@ -496,6 +506,10 @@ mod tests {
         assert!(p.contains(
             "chart, graph, plot or visual of the data, call render_chart in this reply, even after a read"
         ));
+        // The diagram rules: the trigger, the code-block warning and the syntax types.
+        assert!(p.contains("call render_diagram in this reply with the full Mermaid text"), "{p}");
+        assert!(p.contains("```mermaid code block is not a diagram"), "{p}");
+        assert!(p.contains("erDiagram for how tables relate"), "{p}");
         // One database: no cross-database rule, so the prompt of a plain chat stays short.
         assert!(!p.contains("cannot join tables of two sources"), "{p}");
     }
@@ -517,7 +531,7 @@ mod tests {
     fn summary_is_bounded() {
         let settings = AiSettings::default();
         let p = prompt(&[src("db1", false, false)], &[Some(snap(5000))], &settings);
-        assert!(p.len() < SUMMARY_MAX_BYTES + 4000, "{}", p.len());
+        assert!(p.len() < SUMMARY_MAX_BYTES + 5500, "{}", p.len());
         assert!(p.contains("more tables. Use list_tables"));
         assert!(p.contains("Write mode is off."));
         // More databases share the same budget, so the prompt does not grow with each one.
@@ -526,7 +540,7 @@ mod tests {
             .collect();
         let snaps: Vec<_> = (0..4).map(|_| Some(snap(5000))).collect();
         let p = prompt(&sources, &snaps, &settings);
-        assert!(p.len() < SUMMARY_MAX_BYTES + 6000, "{}", p.len());
+        assert!(p.len() < SUMMARY_MAX_BYTES + 7500, "{}", p.len());
         assert_eq!(p.matches("more tables. Use list_tables").count(), 4);
     }
 

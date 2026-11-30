@@ -127,6 +127,59 @@ test('long chart titles wrap outside the plot without overlapping its legend', a
   expect(titleLines.join(' ')).toContain(title);
 });
 
+test('an assistant diagram renders as SVG and exports in the PDF', async ({ page }) => {
+  await page.getByPlaceholder('Ask about your data…').fill('show me an er diagram of the tables');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  // The mock reply emits render_diagram with an erDiagram source; pele draws it in the chat.
+  const svg = page.locator('svg.pele.pele-er');
+  await expect(svg).toBeVisible();
+  await expect(svg).toContainText('ORDERS');
+  await expect(svg).toContainText('email');
+  // The diagram step is in the activity timeline with the Diagram label.
+  const activity = page.getByRole('button', { name: /^Activity/ });
+  if ((await activity.getAttribute('aria-expanded')) !== 'true') await activity.click();
+  await expect(page.getByRole('button', { name: /Diagram/ }).first()).toBeVisible();
+
+  // The PDF carries the diagram as vector drawing: its table and edge labels come out as text.
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export as PDF', exact: true }).first().click();
+  const download = await downloaded;
+  expect(await download.failure()).toBeNull();
+  const pdf = (await readFile((await download.path())!)).toString('latin1');
+  const labels = [...pdf.matchAll(/\(([^)]*)\) Tj/g)].map((match) => match[1]);
+  for (const want of ['CUSTOMERS', 'ORDERS', 'places']) {
+    expect(labels, `the PDF text has ${want}`).toContain(want);
+  }
+
+  // A flowchart exports too: its rounded rects go through the rx rewrite of the PDF path,
+  // where a radius in a style attribute once broke the whole export.
+  await page.getByPlaceholder('Ask about your data…').fill('show me a flowchart of the answer flow');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.locator('svg.pele.pele-flowchart')).toBeVisible();
+  // The reply is complete once its Export button is out: the buttons render only when streaming ends.
+  await expect(page.getByRole('button', { name: 'Export as PDF', exact: true })).toHaveCount(2);
+  const flowDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export as PDF', exact: true }).last().click();
+  const flowFile = await flowDownload;
+  expect(await flowFile.failure()).toBeNull();
+  const flowPdf = (await readFile((await flowFile.path())!)).toString('latin1');
+  const flowLabels = [...flowPdf.matchAll(/\(([^)]*)\) Tj/g)].map((match) => match[1]);
+  for (const want of ['Question', 'run_read_query']) {
+    expect(flowLabels, `the PDF text has ${want}`).toContain(want);
+  }
+});
+
+test('a diagram the renderer rejects shows the parse error instead of a picture', async ({ page }) => {
+  await page.getByPlaceholder('Ask about your data…').fill('show me a broken flowchart');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('The diagram could not be drawn.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Parse error on line/).first()).toBeVisible();
+  // No half-drawn SVG and no script execution: the source stays available as text.
+  await expect(page.locator('svg.pele')).toHaveCount(0);
+  await page.getByText('Diagram source', { exact: true }).click();
+  await expect(page.getByText(/flowchart TD/).first()).toBeVisible();
+});
+
 test('chat activity shows thinking and database calls in order without hiding the final answer', async ({ page }) => {
   // The demo reply runs on timers (about 2.5 s in total). A paused clock holds it open, so the
   // checks of the live state do not race the reply on a slow or busy machine. The fake clock is

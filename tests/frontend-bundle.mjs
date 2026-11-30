@@ -30,6 +30,7 @@ const all = [...chunks.values()];
 const startup = eagerChunks(all.find((chunk) => chunk.isEntry && chunk.facadeModuleId?.endsWith('/index.html')));
 console.log('Startup JS (bytes):', startup.reduce((sum, c) => sum + Buffer.byteLength(c.code), 0),
   'gzip:', startup.reduce((sum, c) => sum + gzipSync(c.code).length, 0));
-excludes(startup, ['echarts', 'jspdf', 'svg2pdf.js']);
+excludes(startup, ['echarts', 'jspdf', 'svg2pdf.js', 'pele']);
 excludes(eagerChunks(all.find((chunk) => chunk.moduleIds.some((id) => id.endsWith('/ChartView.svelte')))), ['jspdf', 'svg2pdf.js']);
+excludes(eagerChunks(all.find((chunk) => chunk.moduleIds.some((id) => id.endsWith('/DiagramView.svelte')))), ['jspdf', 'svg2pdf.js', 'echarts']);
 excludes(eagerChunks(all.find((chunk) => chunk.moduleIds.some((id) => id.endsWith('/lib/report.ts')))), ['echarts', 'svg2pdf.js']);

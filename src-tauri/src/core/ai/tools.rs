@@ -93,7 +93,7 @@ impl Tool {
 }
 
 /// Every tool, in the order the model sees the definitions.
-static TOOLS: [Tool; 12] = [
+static TOOLS: [Tool; 13] = [
     Tool {
         name: "list_tables",
         serves: Serves::All,
@@ -111,6 +111,15 @@ static TOOLS: [Tool; 12] = [
         text: None,
         data: false,
         handler: handle_describe,
+    },
+    Tool {
+        name: "render_diagram",
+        serves: Serves::All,
+        kind: ToolKind::Diagram,
+        build: build_diagram,
+        text: None,
+        data: false,
+        handler: handle_diagram,
     },
     Tool {
         name: "run_read_query",
@@ -237,7 +246,8 @@ pub fn catalog() -> impl Iterator<Item = (&'static str, ToolKind)> {
 /// OpenAI function tool definitions for the engines of `sources`. The schema tools serve every
 /// source; write tools only serve sources where proposals are enabled. Every database tool takes
 /// `source`, an enum of the ids it serves; it is required when the chat has more than one
-/// source. `load_skill` takes the skill names that fit the chat's engines instead.
+/// source. `load_skill` takes the skill names that fit the chat's engines instead. Tools that run
+/// on no database (`load_skill`, `render_diagram`) get neither.
 pub fn definitions(sources: &[Source], engines: Engines) -> Value {
     let mut defs = Vec::new();
     for t in &TOOLS {
@@ -258,6 +268,8 @@ pub fn definitions(sources: &[Source], engines: Engines) -> Value {
                 continue;
             }
             params["properties"]["name"]["enum"] = json!(names);
+        } else if t.kind == ToolKind::Diagram {
+            // A diagram is drawn, not read: no database, so no `source`.
         } else {
             params["properties"]["source"] = json!({
                 "type": "string",
@@ -526,6 +538,35 @@ fn build_skill(_: &Tool, _: Engines) -> (Cow<'static, str>, Value) {
     )
 }
 
+/// The diagram tool runs no query: it draws the Mermaid text itself. Asking for it is cheap, so
+/// the model can fix a rejected text by calling it again with a corrected diagram.
+fn build_diagram(_: &Tool, _: Engines) -> (Cow<'static, str>, Value) {
+    (
+        "Show a Mermaid diagram to the user in the chat. This is the only way to show a flowchart, \
+         sequence diagram, ER diagram or any other diagram; it is also in the PDF export of the \
+         reply. The app draws the text as it is: it does not read a database, so diagram data must \
+         come from a read in this reply. \
+         Write strict Mermaid 12 syntax. One statement per line. Start with the diagram type and \
+         direction, such as `flowchart TD` or `erDiagram`. In a flowchart, declare nodes like \
+         A[Label], decisions like B{Question} and edges like `A --> B` or `B -- Yes --> C`; avoid \
+         parentheses, quotes, `[` and `{}` inside labels. For how tables relate, use erDiagram with \
+         the exact table and column names. Do not use click statements, frontmatter, init directives \
+         or icon or math syntax."
+            .into(),
+        json!({
+            "type": "object",
+            "properties": {
+                "diagram": {
+                    "type": "string",
+                    "description": "The complete Mermaid diagram source, starting with its type line.",
+                },
+                "title": {"type": "string", "description": "Short diagram title."}
+            },
+            "required": ["diagram"]
+        }),
+    )
+}
+
 fn handle_list<'a, 'b>(
     _: &'static Tool,
     ctx: &'a ToolContext<'b>,
@@ -578,6 +619,15 @@ fn handle_skill<'a, 'b>(
     args: &'a Map<String, Value>,
 ) -> Pin<Box<dyn Future<Output = Result<Done, AppError>> + Send + 'a>> {
     Box::pin(async move { load_skill(ctx, args) })
+}
+
+fn handle_diagram<'a, 'b>(
+    _: &'static Tool,
+    _: &'a ToolContext<'b>,
+    id: &'a str,
+    args: &'a Map<String, Value>,
+) -> Pin<Box<dyn Future<Output = Result<Done, AppError>> + Send + 'a>> {
+    Box::pin(async move { diagram_tool(id, args) })
 }
 
 pub fn parse_args(raw: &str) -> Option<Map<String, Value>> {
@@ -922,6 +972,53 @@ async fn describe_table(
         count(columns.len(), "column", "columns"),
         json!({ "table": table, "columns": columns }),
     ))
+}
+
+/// Diagram text of at most 4000 characters; larger sources belong in data reads, not in one picture.
+const MAX_DIAGRAM_CHARS: usize = 4000;
+
+fn diagram_tool(id: &str, args: &Map<String, Value>) -> Result<Done, AppError> {
+    let diagram = req_str(args, "diagram")?;
+    if diagram.chars().count() > MAX_DIAGRAM_CHARS {
+        return Err(AppError::invalid(format!(
+            "The diagram text is too long. Keep it under {MAX_DIAGRAM_CHARS} characters: fewer nodes, shorter labels."
+        )));
+    }
+    let trimmed = diagram.trim_start();
+    if trimmed.starts_with("---") || trimmed.starts_with("%%{") {
+        return Err(AppError::invalid(
+            "Do not use frontmatter or init directives. Send only the diagram, starting with its type line, for example `flowchart TD`.",
+        ));
+    }
+    let first = diagram
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("%%"))
+        .unwrap_or("");
+    const TYPES: [&str; 13] = [
+        "flowchart", "graph", "sequenceDiagram", "stateDiagram", "erDiagram", "classDiagram",
+        "gantt", "pie", "mindmap", "timeline", "sankey", "xychart", "quadrantChart",
+    ];
+    if !TYPES.iter().any(|t| first.starts_with(t)) {
+        return Err(AppError::invalid(format!(
+            "The first line must start the diagram type, for example `flowchart TD` or `erDiagram`, not {}.",
+            quoted(first)
+        )));
+    }
+    let title = opt_str(args, "title").map(str::to_string);
+    let mut done = Done::plain(
+        match &title {
+            Some(t) => format!("Diagram · {t}"),
+            None => "Diagram".into(),
+        },
+        json!({"diagram": "Shown to the user. If the user says it does not render or looks wrong, fix the text and call render_diagram again."}),
+    );
+    done.preview = Some(ChatEvent::Diagram {
+        id: id.to_string(),
+        diagram: diagram.to_string(),
+        title,
+    });
+    Ok(done)
 }
 
 fn load_skill(ctx: &ToolContext<'_>, args: &Map<String, Value>) -> Result<Done, AppError> {
@@ -1519,6 +1616,7 @@ mod tests {
             [
                 "list_tables",
                 "describe_table",
+                "render_diagram",
                 "run_read_query",
                 "render_chart",
                 "propose_write",
@@ -1539,6 +1637,7 @@ mod tests {
             [
                 "list_tables",
                 "describe_table",
+                "render_diagram",
                 "run_mongo_read",
                 "render_mongo_chart",
                 "propose_mongo_write",
@@ -1560,6 +1659,7 @@ mod tests {
             [
                 "list_tables",
                 "describe_table",
+                "render_diagram",
                 "run_redis_read",
                 "render_redis_chart",
                 "propose_redis_write",
@@ -1588,7 +1688,7 @@ mod tests {
     fn mixed_chats_split_the_source_enum_per_engine() {
         let sources = [source("db1", "pg"), mongo_source("db2", "m")].map(writable);
         let defs = definitions(&sources, Engines::of(&sources));
-        assert_eq!(defs.as_array().unwrap().len(), 9);
+        assert_eq!(defs.as_array().unwrap().len(), 10);
         let ids = |name: &str| {
             tool(&defs, name)["function"]["parameters"]["properties"]["source"]["enum"].clone()
         };
@@ -1607,13 +1707,15 @@ mod tests {
         }
         // Several sources: every database tool must name one.
         for d in defs.as_array().unwrap() {
-            if d["function"]["name"] == "load_skill" {
+            // Tools without a database have no `source` argument.
+            if ["load_skill", "render_diagram"].contains(&d["function"]["name"].as_str().unwrap()) {
+                assert!(d["function"]["parameters"]["properties"]["source"].is_null(), "{d}");
                 continue;
             }
             let required = d["function"]["parameters"]["required"].as_array().unwrap();
             assert!(required.contains(&json!("source")), "{d}");
         }
-        // load_skill runs on no database; it offers the skills of both engines.
+        // render_diagram and load_skill run on no database; the skill tool offers the skills of both engines.
         let skill = &tool(&defs, "load_skill")["function"]["parameters"];
         assert!(skill["properties"]["source"].is_null(), "{skill}");
         assert_eq!(skill["required"], json!(["name"]));
@@ -1645,7 +1747,7 @@ mod tests {
     fn sql_and_redis_chats_name_only_the_other_present_family() {
         let sources = [source("db1", "pg"), redis_source("db2", "r")].map(writable);
         let defs = definitions(&sources, Engines::of(&sources));
-        assert_eq!(defs.as_array().unwrap().len(), 9);
+        assert_eq!(defs.as_array().unwrap().len(), 10);
         assert!(!defs.to_string().contains("Mongo"), "{defs}");
         for (name, id, hint) in [
             (
@@ -1717,7 +1819,7 @@ mod tests {
     fn source_is_required_only_with_several_sources() {
         let one = [source("db1", "a")];
         for d in definitions(&one, Engines::of(&one)).as_array().unwrap() {
-            if d["function"]["name"] == "load_skill" {
+            if ["load_skill", "render_diagram"].contains(&d["function"]["name"].as_str().unwrap()) {
                 continue;
             }
             let p = &d["function"]["parameters"];
@@ -1728,7 +1830,7 @@ mod tests {
         let two = [source("db1", "a"), source("db2", "b")];
         let defs = definitions(&two, Engines::of(&two));
         for d in defs.as_array().unwrap() {
-            if d["function"]["name"] == "load_skill" {
+            if ["load_skill", "render_diagram"].contains(&d["function"]["name"].as_str().unwrap()) {
                 continue;
             }
             let p = &d["function"]["parameters"];
@@ -2417,6 +2519,69 @@ mod tests {
             assert_eq!(e.code, ErrorCode::InvalidInput, "{args}");
             assert!(e.message.contains(want), "{args}: {}", e.message);
         }
+    }
+
+    /// The diagram tool touches no database: it validates the Mermaid text and previews it for
+    /// the UI. Its checks are the model's only feedback, because the app draws the text later.
+    #[tokio::test]
+    async fn render_diagram_validates_and_previews_without_a_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::new(
+            dir.path(),
+            Box::new(crate::core::secrets::MemoryStore::new()),
+        )
+        .unwrap();
+        let settings = AiSettings::default();
+        let sources = [source("db1", "a")];
+        let ctx = ToolContext {
+            state: &state,
+            sources: &sources,
+            settings: &settings,
+        };
+        let diagram = "flowchart TD\n  A[Start] --> B{Ready?}\n  B -- Yes --> C[Go]";
+        let args = json!({"diagram": diagram, "title": "Order flow"}).to_string();
+        let out = execute(&ctx, "d1", "render_diagram", &args).await;
+        match &out.events[..] {
+            [ChatEvent::Diagram { diagram: d, title, .. }, ChatEvent::ToolResult { ok: true, summary, .. }] => {
+                assert_eq!(d, diagram);
+                assert_eq!(title.as_deref(), Some("Order flow"));
+                assert_eq!(summary, "Diagram · Order flow");
+            }
+            other => panic!("{other:?}"),
+        }
+        // The model is told the diagram is shown, so it can report it.
+        let content: Value = serde_json::from_str(&out.content).unwrap();
+        assert!(content["diagram"].as_str().unwrap().contains("Shown"), "{content}");
+
+        // Texts that cannot render get a corrective error instead of a broken picture.
+        for (bad, want) in [
+            ("---\ntitle: x\n---\nflowchart TD", "frontmatter"),
+            ("%%{init}%%\nflowchart TD", "frontmatter"),
+            ("A[Start] --> B", "first line"),
+            ("pie\n  \"a\" : 1", "pie"), // accepted: pie is a real diagram type
+        ] {
+            let out = execute(&ctx, "d2", "render_diagram", &json!({"diagram": bad}).to_string()).await;
+            if want == "pie" {
+                assert!(matches!(&out.events[..], [ChatEvent::Diagram { .. }, ChatEvent::ToolResult { ok: true, .. }]));
+            } else {
+                let e = error_of(&out);
+                assert_eq!(e.code, ErrorCode::InvalidInput, "{bad}");
+                assert!(e.message.contains(want), "{bad}: {}", e.message);
+                // One event only: nothing was previewed.
+                assert_eq!(out.events.len(), 1);
+            }
+        }
+        // Overlong sources are refused with the limit in the message.
+        let long = format!("flowchart TD\n  A[{}]", "x".repeat(4100));
+        let out = execute(&ctx, "d3", "render_diagram", &json!({"diagram": long}).to_string()).await;
+        assert!(error_of(&out).message.contains("4000"), "{}", error_of(&out).message);
+
+        // A multi-source chat still gives the tool no `source` argument.
+        let two = [source("db1", "a"), source("db2", "b")];
+        let defs = definitions(&two, Engines::of(&two));
+        let params = &tool(&defs, "render_diagram")["function"]["parameters"];
+        assert!(params["properties"]["source"].is_null(), "{params}");
+        assert_eq!(params["required"], json!(["diagram"]));
     }
 
     #[test]
