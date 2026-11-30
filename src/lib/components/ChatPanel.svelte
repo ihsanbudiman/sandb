@@ -8,6 +8,9 @@
   import { chat, current, deleteSession, openSession, scopeOf, send, sessionsByDate, setSkills, skillsOf } from '../chat.svelte';
   import { ago, sourceLabel } from '../chatParts';
   import type { ChatSuggestion } from '../chatModel';
+  import { loadedTables, snapshot } from '../catalog.svelte';
+  import { snapshotSchema } from '../results';
+  import { tableLabel } from '../tableId';
   import { environmentLabel, connOf, dbOf, sameSource, type Conn, type Source } from '../connections.svelte';
   import { KEYS, isKey } from '../keys';
   import { Pref } from '../persist.svelte';
@@ -98,18 +101,30 @@
   let showHistory = $state(false);
   let composer = $state<{ focusInput: () => void }>();
 
-  // Starter prompts are CTAs, not only examples: each names the outcome the click starts. They use the
-  // active database's tables or keys when they are known, with generic exploration prompts as a fallback.
+  // Starter prompts are CTAs, not only examples: each names the outcome the click starts. Table-specific
+  // prompts are only for a one-database chat, so they cannot ask about data outside the chat's scope. They
+  // use schema information already loaded in the app; a database that has not been browsed gets generic CTAs.
   // `write`: the prompt asks for a change, so it shows only while writes are on.
+  const sourceTables = (source: Source): string[] => {
+    const c = connOf(source);
+    if (!c) return [];
+    const database = dbOf(source, c);
+    const snap = snapshot(c.id, database);
+    if (snap?.status === 'ok' && snap.items) return Object.keys(snapshotSchema(snap.items));
+    if (activeSource && sameSource(source, activeSource)) return tables;
+    const listed = loadedTables().filter(({ c: x, t }) => x.id === c.id && t.database === database).map(({ t }) => tableLabel(t));
+    return [...new Set(listed)];
+  };
+  const chatConn = $derived(scope.length === 1 ? connOf(scope[0]) : undefined);
+  const chatTables = $derived(scope.length === 1 ? sourceTables(scope[0]) : []);
+
   const suggestions = $derived.by((): ChatSuggestion[] => {
-    const redisCount = scopeConns.filter((c) => c.engine === 'redis').length;
-    const mongoCount = scopeConns.filter((c) => c.engine === 'mongo').length;
-    const redisActive = !!redisCount && (redisCount === scopeConns.length || activeConn?.engine === 'redis');
-    const mongoActive = !!mongoCount && (mongoCount === scopeConns.length || activeConn?.engine === 'mongo');
+    const redisActive = chatConn?.engine === 'redis';
+    const mongoActive = chatConn?.engine === 'mongo';
     const base = (t: string) => t.split('.').at(-1) ?? t;
     const baseName = (t: string) => base(t).toLowerCase();
-    const has = (name: string) => tables.some((t) => baseName(t) === name);
-    const first = tables.find((t) => baseName(t) !== 'orders');
+    const has = (name: string) => chatTables.some((t) => baseName(t) === name);
+    const first = chatTables.find((t) => baseName(t) !== 'orders');
     const out: ChatSuggestion[] = [];
     const add = (s: ChatSuggestion) => {
       if (!out.some((x) => x.text === s.text)) out.push(s);
@@ -119,7 +134,7 @@
       add({ kind: 'explore', text: 'Map the keyspace', detail: 'Scan keys safely by prefix, type, and size.' });
       add({ kind: 'answer', text: 'How many keys are in this database?', detail: 'Get the count, then drill into the biggest groups.' });
       if (has('leaderboard')) add({ kind: 'chart', text: 'Chart the leaderboard scores', detail: 'Turn the sorted set into a ranked visual.' });
-      const key = tables.find((t) => baseName(t) !== 'leaderboard');
+      const key = chatTables.find((t) => baseName(t) !== 'leaderboard');
       if (key) add({ kind: 'answer', text: `Inspect the key ${key}`, detail: 'Type, size, fields, and what it appears to store.' });
       add({ kind: 'answer', text: 'Find keys that look oversized or risky', detail: 'Sample safely; no KEYS * or blocking commands.' });
     } else if (mongoActive) {
@@ -130,12 +145,12 @@
     } else {
       if (has('orders')) add({ kind: 'answer', text: 'Which order status drives the most revenue?', detail: 'Group the orders, then explain the top driver.' });
       const trendName = ['daily_revenue', 'events', 'orders', 'invoices', 'payments'].find((name) => has(name));
-      const trend = trendName ? tables.find((t) => baseName(t) === trendName) : undefined;
+      const trend = trendName ? chatTables.find((t) => baseName(t) === trendName) : undefined;
       if (trend) add({ kind: 'chart', text: `Chart ${base(trend).replaceAll('_', ' ')} over time`, detail: 'Use the clearest date field and explain what changed.' });
-      add({ kind: 'explore', text: 'Give me a guided tour of this database', detail: 'Tables, relationships, and what each one holds.' });
+      add({ kind: 'explore', text: many ? 'Give me a guided tour of these databases' : 'Give me a guided tour of this database', detail: 'Tables, relationships, and what each one holds.' });
       if (first) {
         const firstBase = baseName(first);
-        const quality = has('orders') ? first : tables.find((t) => ![firstBase, 'orders', trendName].includes(baseName(t))) ?? first;
+        const quality = has('orders') ? first : chatTables.find((t) => ![firstBase, 'orders', trendName].includes(baseName(t))) ?? first;
         if (!has('orders')) add({ kind: 'answer', text: `Show 20 rows from ${first}`, detail: 'A quick scan of the data before digging deeper.' });
         if (quality !== first || has('orders')) add({ kind: 'answer', text: `Check ${quality} for data quality issues`, detail: 'Nulls, duplicates, outliers, and suspicious values.' });
         else add({ kind: 'explore', text: 'Review this schema for design improvements', detail: 'Keys, indexes, relationships, and naming smells.' });
