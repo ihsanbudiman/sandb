@@ -32,6 +32,11 @@ use crate::core::state::AppState;
 /// tests pass `Arc<AppState>`.
 pub trait StateHandle: Clone + Send + Sync + 'static {
     fn state(&self) -> &AppState;
+
+    /// Tests use `Arc<AppState>` rather than a Tauri app handle, so they have no package version.
+    fn version(&self) -> String {
+        "dev".into()
+    }
 }
 
 impl StateHandle for Arc<AppState> {
@@ -69,7 +74,7 @@ struct Handler<H> {
 impl<H: StateHandle> ServerHandler for Handler<H> {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("sandb", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("sandb", self.handle.version()))
             .with_instructions(
                 "Use sandb only to read databases the user shares. MCP cannot write, even if \
                  list_connections shows readOnly: false. If the user wants a draft query, use \

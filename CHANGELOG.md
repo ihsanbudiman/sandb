@@ -5,6 +5,10 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 ## [Unreleased]
 
 - New: the assistant draws diagrams. Ask for a flowchart, ER diagram, sequence diagram or state diagram, and the reply shows it as a picture in the chat. ER diagrams use the exact table and column names of the schema. Diagrams render locally with the open-source Pele renderer, and they are in the PDF export of the reply.
+- Improved: copying from the results grid is easier to find. The grid footer has a **Copy** menu, row numbers and column headers have copy menus, cell text can be selected for the platform **Copy** action, and copies confirm quietly in the grid footer instead of opening a toast.
+- Improved: app notices are smaller, shorter and show at the top of the workspace, away from the grid actions. Repeating the same notice refreshes it instead of stacking copies.
+- Improved: the AI assistant has a warmer, more proactive system prompt. It explains progress in short sentences, answers in a more conversational voice, and ends with a concrete next step when one is useful.
+- Improved: the assistant's empty chat now offers contextual starter CTAs with outcomes and icons: guided schema tours, trends to chart, data quality checks and safe write proposals. The demo assistant answers the new tour and data-quality starters.
 
 ## [0.17.0] - 2026-11-29
 

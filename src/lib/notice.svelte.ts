@@ -1,5 +1,5 @@
-/** How long a notice shows. */
-const TOAST_MS = { ok: 5000, okWithAction: 8000, error: 10000 } as const;
+/** How long a notice shows. Keep these short: a toast is a transient confirmation, not a second status bar. */
+const TOAST_MS = { ok: 3500, okWithAction: 6000, error: 8000 } as const;
 
 /** An outcome that has no other place to show it (a count, an export, a save, an error). */
 export interface Notice {
@@ -16,6 +16,13 @@ let seq = 0;
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 
 export function notify(ok: boolean, text: string, action?: Notice['action']) {
+  // Repeated plain outcomes refresh their toast. Action notices stay separate: each action belongs to one outcome.
+  const existing = action ? undefined : notice.list.find((n) => n.ok === ok && n.text === text && !n.action);
+  if (existing) {
+    clearTimeout(timers.get(existing.id));
+    timers.set(existing.id, setTimeout(() => dismissNotice(existing.id), ok ? TOAST_MS.ok : TOAST_MS.error));
+    return;
+  }
   if (notice.list.length === LIMIT) dismissNotice(notice.list[0].id);
   const id = ++seq;
   notice.list.push({ id, ok, text, action });

@@ -44,6 +44,41 @@ test('Linux shortcuts advertise Ctrl in the search and save controls', async ({ 
   await expect(palette).toBeHidden();
 });
 
+test('notices stay compact at the top of the workspace', async ({ page }) => {
+  test.skip(process.platform === 'darwin', 'the save shortcut is Ctrl on Linux CI');
+  await page.locator('.cm-content').fill('SELECT 1;');
+  await page.keyboard.press('Control+s');
+  const dialog = page.getByRole('dialog', { name: 'Save query' });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const toast = page.getByText(/^Saved “/);
+  await expect(toast).toBeVisible();
+  const box = await toast.boundingBox();
+  expect(box!.y).toBeGreaterThan(40);
+  expect(box!.y + box!.height).toBeLessThan(180);
+  expect(box!.width).toBeLessThan(450);
+  expect(box!.height).toBeLessThan(64);
+});
+
+test('repeating a notice refreshes it instead of stacking copies', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { notify } = await import('/src/lib/notice.svelte.ts');
+    notify(true, 'Repeated notice');
+    notify(true, 'Repeated notice');
+    notify(true, 'Repeated notice');
+  });
+  await expect(page.getByText('Repeated notice', { exact: true })).toHaveCount(1);
+});
+
+test('notices with actions do not merge their actions away', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { notify } = await import('/src/lib/notice.svelte.ts');
+    const run = () => {};
+    notify(true, 'Undoable notice', { label: 'Undo', run });
+    notify(true, 'Undoable notice', { label: 'Undo', run });
+  });
+  await expect(page.getByText('Undoable notice', { exact: true })).toHaveCount(2);
+});
+
 for (const dark of [false, true]) {
   test(`results remain readable and resizable in a short ${dark ? 'dark' : 'light'} window`, async ({ page }) => {
     if (dark) await page.getByTitle('Toggle theme', { exact: true }).click();
@@ -178,6 +213,33 @@ test('a diagram the renderer rejects shows the parse error instead of a picture'
   await expect(page.locator('svg.pele')).toHaveCount(0);
   await page.getByText('Diagram source', { exact: true }).click();
   await expect(page.getByText(/flowchart TD/).first()).toBeVisible();
+});
+
+test('assistant empty state offers contextual starter CTAs', async ({ page }) => {
+  await expect(page.getByText('Start here', { exact: true })).toBeVisible();
+  const first = page.getByRole('button', { name: /Which order status drives the most revenue/ });
+  await expect(first).toContainText('Group the orders, then explain the top driver.');
+  await expect(page.getByRole('button', { name: /Chart daily revenue over time/ })).toContainText('Use the clearest date field');
+  await expect(page.getByRole('button', { name: /Check customers for data quality issues/ })).toContainText('Nulls, duplicates, outliers');
+  await expect(page.getByRole('button', { name: /Delete cancelled orders/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /Give me a guided tour of this database/ }).click();
+  await expect(page.getByText('Give me a guided tour of this database', { exact: true })).toBeVisible();
+  await expect(page.getByText(/lay of the land on/)).toBeVisible({ timeout: 10_000 });
+});
+
+test('starter CTAs follow the chat database scope', async ({ page }) => {
+  const trend = page.getByRole('button', { name: /Chart daily revenue over time/ });
+  await expect(trend).toBeVisible();
+  await page.getByRole('button', { name: 'Database', exact: true }).click();
+  await page.getByRole('button', { name: 'MG local mongo', exact: true }).click();
+  await page.getByRole('button', { name: 'shop_staging', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /Compare what these databases hold/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /guided tour of these databases/ })).toBeVisible();
+  await expect(trend).toHaveCount(0);
+  await page.getByRole('button', { name: /Remove prod-analytics/ }).click();
+  await expect(page.getByRole('button', { name: /guided tour of these collections/ })).toBeVisible();
+  await expect(trend).toHaveCount(0);
 });
 
 test('chat activity shows thinking and database calls in order without hiding the final answer', async ({ page }) => {

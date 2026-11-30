@@ -1,5 +1,7 @@
 //! PostgreSQL catalogs. Text casts keep decoding independent of catalog column types.
 
+use std::future::Future;
+
 use sqlx::PgPool;
 use sqlx::postgres::types::Oid;
 
@@ -8,6 +10,25 @@ use super::{
     SNAPSHOT_MAX_TABLES, SnapRow, SnapTable, TableInfo, TableKind, TableProperties,
 };
 use crate::core::error::AppError;
+
+/// Accounts limited to one server connection cannot hold the concurrent catalog reads at once;
+/// when the second acquire times out, retry them in the old serial order.
+async fn join3_or_sequential<A, B, C, T, U, V>(
+    first: impl Fn() -> A,
+    second: impl Fn() -> B,
+    third: impl Fn() -> C,
+) -> Result<(T, U, V), sqlx::Error>
+where
+    A: Future<Output = Result<T, sqlx::Error>>,
+    B: Future<Output = Result<U, sqlx::Error>>,
+    C: Future<Output = Result<V, sqlx::Error>>,
+{
+    match tokio::try_join!(first(), second(), third()) {
+        Ok(out) => Ok(out),
+        Err(sqlx::Error::PoolTimedOut) => Ok((first().await?, second().await?, third().await?)),
+        Err(e) => Err(e),
+    }
+}
 
 const SYSTEM_SCHEMAS: &str = "n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') \
     AND n.nspname NOT LIKE 'pg\\_temp\\_%' AND n.nspname NOT LIKE 'pg\\_toast\\_temp\\_%'";
@@ -157,8 +178,10 @@ pub async fn properties(
         return Ok(None);
     };
 
-    let indexes: Vec<IndexRow> = sqlx::query_as(
-        "SELECT ic.relname::text, i.indisunique, i.indisprimary, am.amname::text, \
+    // Indexes, constraints and foreign keys are independent catalog reads on the same object.
+    let indexes = || {
+        sqlx::query_as(
+            "SELECT ic.relname::text, i.indisunique, i.indisprimary, am.amname::text, \
            pg_get_indexdef(i.indexrelid), \
            ARRAY(SELECT CASE WHEN k.attnum = 0 \
                    THEN pg_get_indexdef(i.indexrelid, k.ord::int, true) \
@@ -171,13 +194,13 @@ pub async fn properties(
          JOIN pg_am am ON am.oid = ic.relam \
          WHERE i.indrelid = $1 \
          ORDER BY i.indisprimary DESC, ic.relname",
-    )
-    .bind(oid)
-    .fetch_all(p)
-    .await?;
-
-    let constraints: Vec<ConstraintRow> = sqlx::query_as(
-        "SELECT co.conname::text, co.contype::text, \
+        )
+        .bind(oid)
+        .fetch_all(p)
+    };
+    let constraints = || {
+        sqlx::query_as(
+            "SELECT co.conname::text, co.contype::text, \
            ARRAY(SELECT a.attname::text \
                  FROM unnest(co.conkey) WITH ORDINALITY AS k(attnum, ord) \
                  JOIN pg_attribute a ON a.attrelid = co.conrelid AND a.attnum = k.attnum \
@@ -187,13 +210,13 @@ pub async fn properties(
          WHERE co.conrelid = $1 AND co.contype IN ('p', 'u', 'c', 'x') \
          ORDER BY CASE co.contype WHEN 'p' THEN 0 WHEN 'u' THEN 1 WHEN 'x' THEN 2 ELSE 3 END, \
            co.conname",
-    )
-    .bind(oid)
-    .fetch_all(p)
-    .await?;
-
-    let fks: Vec<ForeignKeyRow> = sqlx::query_as(
-        "SELECT co.conname::text, n.nspname::text, c.relname::text, \
+        )
+        .bind(oid)
+        .fetch_all(p)
+    };
+    let fks = || {
+        sqlx::query_as(
+            "SELECT co.conname::text, n.nspname::text, c.relname::text, \
            ARRAY(SELECT a.attname::text \
                  FROM unnest(co.conkey) WITH ORDINALITY AS k(attnum, ord) \
                  JOIN pg_attribute a ON a.attrelid = co.conrelid AND a.attnum = k.attnum \
@@ -212,10 +235,12 @@ pub async fn properties(
          JOIN pg_namespace rn ON rn.oid = rc.relnamespace \
          WHERE co.contype = 'f' AND (co.conrelid = $1 OR co.confrelid = $1) \
          ORDER BY n.nspname, c.relname, co.conname",
-    )
-    .bind(oid)
-    .fetch_all(p)
-    .await?;
+        )
+        .bind(oid)
+        .fetch_all(p)
+    };
+    let (indexes, constraints, fks): (Vec<IndexRow>, Vec<ConstraintRow>, Vec<ForeignKeyRow>) =
+        join3_or_sequential(indexes, constraints, fks).await?;
 
     let mut props = TableProperties {
         indexes: indexes

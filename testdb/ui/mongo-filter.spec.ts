@@ -26,7 +26,9 @@ test('the MongoDB filter uses a Compass-style document with field completion', a
   await expect(completion).toContainText('address.city');
 
   await page.keyboard.type('add');
+  await expect(input(page)).toHaveText('{add}');
   await expect(completion).toContainText('address.city');
+  await expect(completion).not.toContainText('created_at');
   await expect(completion.locator('li').first()).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Tab');
   await expect(input(page)).toHaveText('{"address.city"}');
@@ -35,6 +37,8 @@ test('the MongoDB filter uses a Compass-style document with field completion', a
 test('Enter applies a MongoDB filter document and Reset restores the collection', async ({ page }) => {
   await openMongoCustomers(page);
   await input(page).fill("{ country: 'DE' }");
+  await expect(input(page)).toHaveText("{ country: 'DE' }");
+  await expect(page.getByRole('button', { name: 'Find', exact: true })).toBeEnabled();
   await page.keyboard.press('Enter');
 
   await expect(results(page)).toContainText('Maria Lubin');
@@ -63,4 +67,22 @@ test('completion inside $elemMatch uses paths relative to the array element', as
   const completion = page.locator('.cm-tooltip-autocomplete');
   await expect(completion).toContainText('sku');
   await expect(completion).not.toContainText('items.sku');
+});
+
+test('JSON view copies full MongoDB documents', async ({ page, context, browserName }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
+  await openMongoCollection(page, 'orders');
+  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Copy documents as JSON', exact: true }).click();
+
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  type Doc = { _id?: { $oid?: string }; total?: { $numberDecimal?: string }; items?: Record<string, unknown>[] };
+  const docs = JSON.parse(text) as Doc[];
+  expect(docs[0]._id).toHaveProperty('$oid');
+  expect(docs[0].total).toHaveProperty('$numberDecimal');
+  const withItems = docs.find((doc) => Array.isArray(doc.items) && doc.items.length > 0);
+  expect(withItems).toBeTruthy();
+  expect(withItems!.items![0]).toHaveProperty('sku');
+  await expect(page.getByText(/^Copied \d+ documents$/, { exact: true })).toBeVisible();
 });

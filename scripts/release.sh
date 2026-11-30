@@ -49,14 +49,34 @@ export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
 export APPLE_SIGNING_IDENTITY="$IDENTITY"
 
 out="src-tauri/target/release-upload/$tag"
-rm -rf "$out"
-mkdir -p "$out"
+logdir="src-tauri/target/release-logs/$tag"
+rm -rf "$out" "$logdir"
+mkdir -p "$out" "$logdir"
 
+step "Build frontend"
+pnpm build
+
+# Tauri exports MACOSX_DEPLOYMENT_TARGET before running cargo. Match it here so the
+# direct compiles below are cache hits for the bundling invocations. Missing means the
+# same default as Tauri; null in the config means the variable stays unset.
+macos_target=$(node -e 'const c=require("./src-tauri/tauri.conf.json"); const v=c.bundle?.macos?.minimumSystemVersion; process.stdout.write(v === null ? "" : (v || "10.13"))')
+[ -z "$macos_target" ] || export MACOSX_DEPLOYMENT_TARGET="$macos_target"
+
+# The frontend is already built, so the empty hook keeps the Tauri invocations below
+# from writing dist/ again. Compile through the same cargo command Tauri runs, including
+# its custom-protocol feature and TAURI_CONFIG override, so bundling reuses these objects
+# instead of compiling again.
 # target, updater arch suffix, latest.json platform
 for spec in "aarch64-apple-darwin aarch64 darwin-aarch64" "x86_64-apple-darwin x64 darwin-x86_64"; do
   read -r target arch platform <<<"$spec"
-  step "Build $target"
-  pnpm tauri build --target "$target"
+  step "Compile $target"
+  TAURI_CONFIG='{"build":{"beforeBuildCommand":""}}' \
+    cargo build --manifest-path src-tauri/Cargo.toml --bins \
+    --features tauri/custom-protocol --release --target "$target" \
+    2>&1 | tee "$logdir/compile-$target.log"
+
+  step "Bundle $target"
+  pnpm tauri build --target "$target" --config '{"build":{"beforeBuildCommand":""}}'
   bundle="src-tauri/target/$target/release/bundle"
   cp "$bundle/dmg/sandb_${v}_${arch}.dmg" "$out/"
   cp "$bundle/macos/sandb.app.tar.gz" "$out/sandb_${arch}.app.tar.gz"
