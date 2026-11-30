@@ -713,8 +713,18 @@
     return rowsText(pickedRows, cols, headers);
   }
 
+  function selectedGridCell() {
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount !== 1) return null;
+    const start = sel.getRangeAt(0).startContainer;
+    const el = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>('[data-cell]');
+    return el && scroller?.contains(el) ? el : null;
+  }
+
   function copyBlock(e: KeyboardEvent) {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'c' || editing || !result) return;
+    // A text selection inside a cell belongs to the native copy event (copySelection), not to cell/block copy.
+    if (selectedGridCell()) return;
     if (hasRows || hasCols) {
       e.preventDefault();
       copyText(copyBlockText(), 'Copied selection');
@@ -739,7 +749,7 @@
     if (!result || !e.clipboardData || sel?.rangeCount !== 1) return;
     const range = sel.getRangeAt(0);
     const start = range.startContainer;
-    const el = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>('[data-cell]');
+    const el = selectedGridCell();
     if (!el) return;
     const v = value(rows[Number(el.dataset.row)], result.columns[Number(el.dataset.col)]);
     const shown = el.textContent ?? '';

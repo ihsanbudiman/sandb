@@ -127,17 +127,32 @@ test('the toolbar copy menu copies rows with headers', async ({ page, context, b
 test('cell text stays selectable for copying', async ({ page, context, browserName }) => {
   await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
   await openCustomers(page);
-  const value = page.locator('#query-results tr[data-row="0"] [data-cell]').first();
+  const cell = page.locator('#query-results tr[data-row="0"] td').nth(1);
+  const value = cell.locator('[data-cell]');
   await expect(value).toHaveCSS('user-select', 'auto');
-  await value.selectText();
+  await cell.focus();
+  await page.evaluate(() => {
+    const el = document.querySelector('#query-results tr[data-row="0"] [data-cell]')!;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode()!;
+    while (text && !text.textContent!.trim()) text = walker.nextNode()!;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 2);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
   const selected = await page.evaluate(() => getSelection()?.toString() ?? '');
-  expect(selected.length).toBeGreaterThan(0);
+  expect(selected).toHaveLength(2);
   await page.keyboard.press(`${mod}+c`);
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
 
+  await value.selectText();
+  const full = await page.evaluate(() => getSelection()?.toString() ?? '');
   await value.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Copy selected text', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(full);
   await expect(page.getByText('Copied text', { exact: true })).toBeVisible();
 });
 
