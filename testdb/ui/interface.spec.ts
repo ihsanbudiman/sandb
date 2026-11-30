@@ -69,6 +69,16 @@ test('repeating a notice refreshes it instead of stacking copies', async ({ page
   await expect(page.getByText('Repeated notice', { exact: true })).toHaveCount(1);
 });
 
+test('notices with actions do not merge their actions away', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { notify } = await import('/src/lib/notice.svelte.ts');
+    const run = () => {};
+    notify(true, 'Undoable notice', { label: 'Undo', run });
+    notify(true, 'Undoable notice', { label: 'Undo', run });
+  });
+  await expect(page.getByText('Undoable notice', { exact: true })).toHaveCount(2);
+});
+
 for (const dark of [false, true]) {
   test(`results remain readable and resizable in a short ${dark ? 'dark' : 'light'} window`, async ({ page }) => {
     if (dark) await page.getByTitle('Toggle theme', { exact: true }).click();

@@ -16,12 +16,11 @@ let seq = 0;
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 
 export function notify(ok: boolean, text: string, action?: Notice['action']) {
-  // A repeated outcome refreshes its toast instead of stacking copies of the same message.
-  const existing = notice.list.find((n) => n.ok === ok && n.text === text && n.action?.label === action?.label);
+  // Repeated plain outcomes refresh their toast. Action notices stay separate: each action belongs to one outcome.
+  const existing = action ? undefined : notice.list.find((n) => n.ok === ok && n.text === text && !n.action);
   if (existing) {
-    existing.action = action;
     clearTimeout(timers.get(existing.id));
-    timers.set(existing.id, setTimeout(() => dismissNotice(existing.id), ok ? (action ? TOAST_MS.okWithAction : TOAST_MS.ok) : TOAST_MS.error));
+    timers.set(existing.id, setTimeout(() => dismissNotice(existing.id), ok ? TOAST_MS.ok : TOAST_MS.error));
     return;
   }
   if (notice.list.length === LIMIT) dismissNotice(notice.list[0].id);
