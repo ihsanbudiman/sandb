@@ -44,6 +44,31 @@ test('Linux shortcuts advertise Ctrl in the search and save controls', async ({ 
   await expect(palette).toBeHidden();
 });
 
+test('notices stay compact at the top of the workspace', async ({ page }) => {
+  test.skip(process.platform === 'darwin', 'the save shortcut is Ctrl on Linux CI');
+  await page.locator('.cm-content').fill('SELECT 1;');
+  await page.keyboard.press('Control+s');
+  const dialog = page.getByRole('dialog', { name: 'Save query' });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const toast = page.getByText(/^Saved “/);
+  await expect(toast).toBeVisible();
+  const box = await toast.boundingBox();
+  expect(box!.y).toBeGreaterThan(40);
+  expect(box!.y + box!.height).toBeLessThan(180);
+  expect(box!.width).toBeLessThan(450);
+  expect(box!.height).toBeLessThan(64);
+});
+
+test('repeating a notice refreshes it instead of stacking copies', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { notify } = await import('/src/lib/notice.svelte.ts');
+    notify(true, 'Repeated notice');
+    notify(true, 'Repeated notice');
+    notify(true, 'Repeated notice');
+  });
+  await expect(page.getByText('Repeated notice', { exact: true })).toHaveCount(1);
+});
+
 for (const dark of [false, true]) {
   test(`results remain readable and resizable in a short ${dark ? 'dark' : 'light'} window`, async ({ page }) => {
     if (dark) await page.getByTitle('Toggle theme', { exact: true }).click();

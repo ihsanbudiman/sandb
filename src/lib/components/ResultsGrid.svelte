@@ -26,7 +26,7 @@
 </script>
 
 <script lang="ts">
-  import { tick, untrack, type Snippet } from 'svelte';
+  import { onDestroy, tick, untrack, type Snippet } from 'svelte';
   import { ArrowUpDown, ArrowUp, ArrowDown, ArrowUpRight, Check, X, Pencil, Minus, Eye, Undo2, CircleSlash, CircleAlert, CircleCheck, Copy, Braces, Clock, LoaderCircle, Grid2x2 } from '@lucide/svelte';
   import { api, ApiError, type Cell, type ForeignKeyInfo, type Row, type RunSort, type TypedValue } from '../api';
   import { focusOnMount } from '../actions';
@@ -53,6 +53,7 @@
   import QueryRunning from './QueryRunning.svelte';
   import { ask } from '../ask.svelte';
   import Menu from './ui/Menu.svelte';
+  import type { PopupAnchor } from './ui/popup';
 
   /** The grid of one tab: its shown result, its grid edits and the API calls scoped to its session. `running`: the tab's run, if any. */
   let {
@@ -159,6 +160,10 @@
       // The menu would return focus to its removed cell; the scroller keeps keyboard focus in the grid.
       scroller?.focus({ preventScroll: true });
       menu = null;
+    }
+    if (rowMenu && outside(rowOf(rowMenu.trigger))) {
+      scroller?.focus({ preventScroll: true });
+      rowMenu = null;
     }
     scrollY = y;
   }
@@ -274,7 +279,13 @@
 
   let editing = $state<{ key: string; col: string } | null>(null);
   let draft = $state('');
-  let menu = $state.raw<{ anchor: { x: number; y: number } | HTMLElement; cell: HTMLTableCellElement; r: GridRow; col: string } | null>(null);
+  let menu = $state.raw<{ anchor: PopupAnchor; cell: HTMLTableCellElement; r: GridRow; col: string; text: string } | null>(null);
+  let rowMenu = $state.raw<{ anchor: PopupAnchor; trigger: HTMLButtonElement; r: GridRow } | null>(null);
+  let colMenu = $state.raw<{ anchor: PopupAnchor; trigger: HTMLButtonElement; col: string } | null>(null);
+  let copyMenu = $state.raw<{ anchor: HTMLButtonElement } | null>(null);
+  let copyMsg = $state<{ ok: boolean; text: string } | null>(null);
+  let copySeq = 0;
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
   let dialog = $state<'preview' | 'save' | null>(null);
   /** The save in flight: its id cancels it, and the dialog shows its busy state. */
   let saving = $state(false);
@@ -290,6 +301,8 @@
   let redisTouched = false;
   /** Mongo: a read-only tree of one nested cell (document or array), opened outside edit mode. */
   let viewing = $state<{ title: string; value: unknown } | null>(null);
+
+  onDestroy(() => clearTimeout(copyTimer));
 
   let previous: { result: QueryResult; batch: QueryResult[]; count: number } | null = null;
   $effect.pre(() => {
@@ -313,6 +326,10 @@
       redisText = null;
       viewing = null;
       menu = null;
+      rowMenu = null;
+      colMenu = null;
+      copyMenu = null;
+      copyMsg = null;
       loadingCell = null;
       full = null;
     });
@@ -673,16 +690,34 @@
   /** The copied block: picked rows (all if none) × picked columns (all if none). */
   const inBlock = (r: GridRow, c: string) => (hasRows || hasCols) && (!hasRows || !!selected[r.key]) && (!hasCols || !!pickedCols[c]);
 
+  function copyScope() {
+    return {
+      cols: result?.columns.filter((c) => !hasCols || pickedCols[c]) ?? [],
+      pickedRows: rows.filter((r) => !hasRows || selected[r.key]),
+      scoped: hasRows || hasCols,
+    };
+  }
+
+  function rowsText(picked: GridRow[], cols: string[], headers = false) {
+    const lines = picked.map((r) => cols.map((c) => cellText(value(r, c))).join('\t'));
+    if (headers) lines.unshift(cols.join('\t'));
+    return lines.join('\n');
+  }
+
+  function csvText(picked: GridRow[], cols: string[]) {
+    return [cols.map((c) => csvCell(c)).join(','), ...picked.map((r) => cols.map((c) => csvCell(value(r, c))).join(','))].join('\r\n');
+  }
+
+  function copyBlockText(headers = false) {
+    const { pickedRows, cols } = copyScope();
+    return rowsText(pickedRows, cols, headers);
+  }
+
   function copyBlock(e: KeyboardEvent) {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'c' || editing || !result) return;
     if (hasRows || hasCols) {
       e.preventDefault();
-      const cols = result.columns.filter((c) => !hasCols || pickedCols[c]);
-      const text = rows
-        .filter((r) => !hasRows || selected[r.key])
-        .map((r) => cols.map((c) => cellText(value(r, c))).join('\t'))
-        .join('\n');
-      navigator.clipboard?.writeText(text).catch(() => {});
+      copyText(copyBlockText(), 'Copied selection');
       return;
     }
     const active = document.activeElement;
@@ -764,10 +799,52 @@
     addRow(edits, row);
   }
 
-  function openMenu(e: MouseEvent | KeyboardEvent, cell: HTMLTableCellElement, r: GridRow, c: string) {
-    e.preventDefault();
+  function menuAnchor(e: MouseEvent | KeyboardEvent, fallback: HTMLElement): PopupAnchor {
     const point = e instanceof MouseEvent && (e.clientX !== 0 || e.clientY !== 0);
-    menu = { anchor: point ? { x: e.clientX, y: e.clientY } : cell, cell, r, col: c };
+    return point ? { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY } : fallback;
+  }
+
+  function selectedTextIn(cell: HTMLTableCellElement) {
+    const selection = getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return '';
+    try {
+      return selection.getRangeAt(0).intersectsNode(cell) ? selection.toString() : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function openMenu(e: MouseEvent | KeyboardEvent, cell: HTMLTableCellElement, r: GridRow, c: string) {
+    // Opening the menu can collapse the document selection, so keep its text with the menu.
+    const text = selectedTextIn(cell);
+    e.preventDefault();
+    rowMenu = null;
+    colMenu = null;
+    copyMenu = null;
+    menu = { anchor: menuAnchor(e, cell), cell, r, col: c, text };
+  }
+
+  function openRowMenu(e: MouseEvent | KeyboardEvent, r: GridRow, trigger: HTMLButtonElement) {
+    e.preventDefault();
+    menu = null;
+    colMenu = null;
+    copyMenu = null;
+    rowMenu = { anchor: menuAnchor(e, trigger), trigger, r };
+  }
+
+  function openColMenu(e: MouseEvent | KeyboardEvent, col: string, trigger: HTMLButtonElement) {
+    e.preventDefault();
+    menu = null;
+    rowMenu = null;
+    copyMenu = null;
+    colMenu = { anchor: menuAnchor(e, trigger), trigger, col };
+  }
+
+  function openCopyMenu(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    menu = null;
+    rowMenu = null;
+    colMenu = null;
+    copyMenu = copyMenu?.anchor === e.currentTarget ? null : { anchor: e.currentTarget };
   }
 
   function cellKey(e: KeyboardEvent & { currentTarget: HTMLTableCellElement }, r: GridRow, c: string) {
@@ -806,29 +883,64 @@
     return v;
   }
 
-  function copyText(text: string) {
-    navigator.clipboard?.writeText(text).catch(() => {});
+  function flashCopy(ok: boolean, text: string) {
+    clearTimeout(copyTimer);
+    copyMsg = { ok, text };
+    copyTimer = setTimeout(() => (copyMsg = null), ok ? 1800 : 5000);
+  }
+
+  function copyText(text: string, label = 'Copied') {
+    const seq = ++copySeq;
+    const clipboard = navigator.clipboard;
+    if (!clipboard) return flashCopy(false, 'Clipboard unavailable');
+    clipboard.writeText(text).then(
+      () => { if (seq === copySeq) flashCopy(true, label); },
+      () => { if (seq === copySeq) flashCopy(false, 'Copy failed'); },
+    );
   }
 
   function copyCell(r: GridRow, c: string) {
     const doc = mongoDocs && !r.isNew && !isChanged(r, c) ? docValue(r, c) : undefined;
-    copyText(doc === undefined ? cellText(value(r, c)) : copyValue(doc));
+    copyText(doc === undefined ? cellText(value(r, c)) : copyValue(doc), 'Copied cell');
   }
 
   function contextRows(r: GridRow) {
     return selected[r.key] ? rows.filter((row) => selected[row.key]) : [r];
   }
 
-  function copyRows(picked: GridRow[]) {
+  function rowCountText(n: number) {
+    const unit = mongoConn ? 'document' : 'row';
+    return `${n} ${unit}${n === 1 ? '' : 's'}`;
+  }
+
+  function copyRows(picked: GridRow[], headers = false) {
     if (!result) return;
-    const cols = result.columns;
-    copyText(picked.map((r) => cols.map((c) => cellText(value(r, c))).join('\t')).join('\n'));
+    copyText(rowsText(picked, result.columns, headers), `Copied ${rowCountText(picked.length)}`);
+  }
+
+  function copyColumn(c: string, header = false) {
+    const lines = rows.map((r) => cellText(value(r, c)));
+    if (header) lines.unshift(c);
+    copyText(lines.join('\n'), 'Copied column');
+  }
+
+  function copyTable(headers = false) {
+    const { pickedRows, cols, scoped } = copyScope();
+    copyText(rowsText(pickedRows, cols, headers), scoped ? 'Copied selection' : `Copied ${rowCountText(pickedRows.length)}`);
+  }
+
+  function copyRowsCsv(picked: GridRow[]) {
+    if (!result) return;
+    copyText(csvText(picked, result.columns), `Copied ${rowCountText(picked.length)} as CSV`);
   }
 
   function copyCsv() {
-    if (!result) return;
-    const cols = result.columns;
-    copyText([cols.map(csvCell).join(','), ...rows.map((r) => cols.map((c) => csvCell(value(r, c))).join(','))].join('\r\n'));
+    const { pickedRows, cols, scoped } = copyScope();
+    copyText(csvText(pickedRows, cols), scoped ? 'Copied CSV selection' : 'Copied CSV');
+  }
+
+  function copyColumnNames() {
+    copyText((result?.columns ?? []).join('\t'), 'Copied column names');
   }
 
   /** A saved document or array cell of a Mongo result. */
@@ -969,7 +1081,13 @@
               <th class="group/th relative h-8 border-b border-rule bg-surface px-2.5 py-0 text-left font-normal" title={result.types?.[ci]}>
                 {#if pickedCols[c]}<span class="pointer-events-none absolute inset-0 bg-accent/10"></span>{/if}
                 <div class="relative flex w-full items-center gap-1.5">
-                  <button class="focus-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded text-left whitespace-nowrap select-none" title={`Select column (${shortcutHint('Mod')} add, Shift range)`} onclick={(e) => pickColumn(ci, e)}>
+                  <button
+                    class="focus-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded text-left whitespace-nowrap select-none"
+                    title={`Select column (${shortcutHint('Mod')} add, Shift range)`}
+                    onclick={(e) => pickColumn(ci, e)}
+                    oncontextmenu={(e) => openColMenu(e, c, e.currentTarget)}
+                    onkeydown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) openColMenu(e, c, e.currentTarget); }}
+                  >
                     <span class="font-mono text-sm font-semibold {pickedCols[c] || sort?.column === c ? 'text-accent' : 'text-ink'}">{c}</span>
                     {#if result.types?.[ci]}<span class="th max-w-72 min-w-0 truncate">{result.types?.[ci]}</span>{/if}
                   </button>
@@ -1015,7 +1133,15 @@
               <td
                 class="sticky left-0 border-b border-line/60 bg-surface p-0 text-right text-2xs tabular-nums shadow-[1px_0_0_var(--c-line)] select-none {selected[r.key] ? 'font-medium text-ink' : 'text-faint'}"
               >
-                <button type="button" class="focus-ring absolute inset-0 w-full cursor-pointer px-2 text-right" aria-label={r.isNew ? 'Select new row' : `Select row ${i + 1}`} aria-pressed={!!selected[r.key]} onclick={(e) => pickRow(i, e)}>
+                <button
+                  type="button"
+                  class="focus-ring absolute inset-0 w-full cursor-pointer px-2 text-right"
+                  aria-label={r.isNew ? 'Select new row' : `Select row ${i + 1}`}
+                  aria-pressed={!!selected[r.key]}
+                  onclick={(e) => pickRow(i, e)}
+                  oncontextmenu={(e) => openRowMenu(e, r, e.currentTarget)}
+                  onkeydown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) openRowMenu(e, r, e.currentTarget); }}
+                >
                   <span class="pointer-events-none absolute inset-0 {NUMBER_TINT[tintOf(r)]}"></span><span class="relative">{r.isNew ? '+' : i + 1}</span>
                 </button>
               </td>
@@ -1026,7 +1152,7 @@
                 {@const fk = linkOf(r, c)}
                 <td
                   title={mongoDocs ? (r.isNew ? 'new document' : isChanged(r, c) ? (edits.changed[r.idx][c] as TypedValue).type : (result.cellTypes?.[r.idx]?.[ci] ?? 'missing')) : undefined}
-                  class="focus-ring relative h-list-row {tableWidth === null ? 'max-w-72' : ''} truncate select-none border-b border-line {fk ? 'pr-7 pl-2.5' : 'px-2.5'} {isChanged(r, c) && !isDeleted(r) ? 'bg-warn-soft' : hasCols && inBlock(r, c) ? 'bg-accent/10' : ''} {typeof v === 'number' ? 'text-right' : ''}"
+                  class="focus-ring relative h-list-row {tableWidth === null ? 'max-w-72' : ''} truncate border-b border-line {fk ? 'pr-7 pl-2.5' : 'px-2.5'} {isChanged(r, c) && !isDeleted(r) ? 'bg-warn-soft' : hasCols && inBlock(r, c) ? 'bg-accent/10' : ''} {typeof v === 'number' ? 'text-right' : ''}"
                   aria-busy={isLoading || undefined}
                   tabindex={i === tabRow && ci === 0 ? 0 : -1}
                   ondblclick={() => startEdit(r, c, { reportBlocker: false })}
@@ -1134,9 +1260,12 @@
       {loading}
       {view}
       {exportMsg}
+      {copyMsg}
+      copyOpen={!!copyMenu}
       canExportSql={isSql(conn) && api.capabilities.fileExport}
       {fileExport}
       selectedCount={Object.keys(selected).length}
+      oncopymenu={openCopyMenu}
       onedit={toggleEdit}
       onnew={newRow}
       ondelete={() => deleteRows(Object.keys(selected))}
@@ -1153,14 +1282,20 @@
 {/if}
 
 {#if menu}
-  {@const { anchor, cell, r, col } = menu}
+  {@const { anchor, cell, r, col, text } = menu}
   {@const picked = contextRows(r)}
   {@const editProblem = redisConn && result ? redisCellProblem(result, r.idx, col) : null}
   {@const deleteProblem = redisConn && result && !isDeleted(r) ? picked.reduce<string | null>((bad, row) => bad ?? (isDeleted(row) ? null : redisDeleteProblem(result, row.idx)), null) : null}
-  <Menu {anchor} returnFocus={cell} label="Cell actions" onclose={() => (menu = null)}>
+  <Menu {anchor} returnFocus={cell} label="Cell actions" class="w-56" onclose={() => (menu = null)}>
+    {#if text}
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyText(text, 'Copied text')}><Copy size={13} /> Copy selected text</button>
+    {/if}
+    {#if hasRows || hasCols}
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable()}><Copy size={13} /> <span class="flex-1">Copy selection</span><kbd class="kbd">{shortcutHint('Mod-c')}</kbd></button>
+    {/if}
     <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyCell(r, col)}><Copy size={13} /> Copy cell</button>
-    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyRows(picked)}><Copy size={13} /> Copy {picked.length > 1 ? 'rows' : 'row'}</button>
-    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyText(rows.map((row) => cellText(value(row, col))).join('\n'))}><Copy size={13} /> Copy column</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyRows(picked)}><Copy size={13} /> Copy {picked.length > 1 ? (mongoConn ? 'documents' : 'rows') : (mongoConn ? 'document' : 'row')}</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyColumn(col)}><Copy size={13} /> Copy column</button>
     <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyCsv}><Copy size={13} /> Copy as CSV</button>
     {#if isNested(r, col)}
       <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => viewCell(r, col)}><Eye size={13} /> View value</button>
@@ -1198,6 +1333,49 @@
   </Menu>
 {/if}
 
+{#if rowMenu}
+  {@const { anchor, trigger, r } = rowMenu}
+  {@const picked = contextRows(r)}
+  {@const deleteProblem = redisConn && result && !isDeleted(r) ? picked.reduce<string | null>((bad, row) => bad ?? (isDeleted(row) ? null : redisDeleteProblem(result, row.idx)), null) : null}
+  <Menu {anchor} returnFocus={trigger} label="Row actions" class="w-60" onclose={() => (rowMenu = null)}>
+    {#if hasRows || hasCols}
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable()}><Copy size={13} /> <span class="flex-1">Copy selection</span><kbd class="kbd">{shortcutHint('Mod-c')}</kbd></button>
+    {/if}
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyRows(picked)}><Copy size={13} /> Copy {picked.length > 1 ? (mongoConn ? 'documents' : 'rows') : (mongoConn ? 'document' : 'row')}</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyRows(picked, true)}><Copy size={13} /> Copy {picked.length > 1 ? (mongoConn ? 'documents' : 'rows') : (mongoConn ? 'document' : 'row')} with headers</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyRowsCsv(picked)}><Copy size={13} /> Copy as CSV</button>
+    {#if edits.on && !blocker && canEditRows}
+      <div role="separator" class="mx-2 my-1 h-px bg-line"></div>
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item {isDeleted(r) ? '' : 'nav-item-danger'}" disabled={!!deleteProblem} title={deleteProblem ?? undefined} onclick={() => deleteRows(picked.map((row) => row.key), isDeleted(r))}>
+        {#if isDeleted(r)}<Undo2 size={13} /> Restore {mongoConn ? 'document' : 'row'}
+        {:else}<Minus size={13} /> Delete {mongoConn ? 'document' : 'row'}{picked.length > 1 ? 's' : ''}{/if}
+      </button>
+    {/if}
+  </Menu>
+{/if}
+
+{#if colMenu}
+  {@const { anchor, trigger, col } = colMenu}
+  <Menu {anchor} returnFocus={trigger} label="Column actions" class="w-60" onclose={() => (colMenu = null)}>
+    {#if hasRows || hasCols}
+      <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable()}><Copy size={13} /> <span class="flex-1">Copy selection</span><kbd class="kbd">{shortcutHint('Mod-c')}</kbd></button>
+    {/if}
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyText(col, 'Copied column name')}><Copy size={13} /> Copy column name</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyColumn(col)}><Copy size={13} /> Copy column values</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyColumn(col, true)}><Copy size={13} /> Copy column with header</button>
+  </Menu>
+{/if}
+
+{#if copyMenu}
+  {@const scoped = hasRows || hasCols}
+  <Menu anchor={copyMenu.anchor} align="end" label="Copy results" class="w-64" onclose={() => (copyMenu = null)}>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable()}><Copy size={13} /> <span class="flex-1">Copy {scoped ? 'selection' : mongoConn ? 'documents' : 'rows'}</span>{#if scoped}<kbd class="kbd">{shortcutHint('Mod-c')}</kbd>{/if}</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={() => copyTable(true)}><Copy size={13} /> Copy {scoped ? 'selection' : mongoConn ? 'documents' : 'rows'} with headers</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyCsv}><Copy size={13} /> Copy as CSV</button>
+    <button type="button" role="menuitem" tabindex="-1" class="menu-item" onclick={copyColumnNames}><Copy size={13} /> Copy column names</button>
+  </Menu>
+{/if}
+
 {#snippet notices(lines: string[])}
   <ul class="space-y-0.5 font-mono text-xs text-warn" role="status">
     {#each lines as l, i (i)}<li>{l}</li>{/each}
@@ -1226,7 +1404,7 @@
     {#snippet head()}<Braces size={15} class="text-faint" />{/snippet}
     {#key v}<JsonTree documents={[v.value]} name={v.title} />{/key}
     {#snippet footer()}
-      <button class="btn btn-ghost" onclick={() => copyText(copyValue(v.value))}><Copy size={13} /> Copy value</button>
+      <button class="btn btn-ghost" onclick={() => copyText(copyValue(v.value), 'Copied value')}><Copy size={13} /> Copy value</button>
       <button class="btn btn-secondary" onclick={() => (viewing = null)}>Close</button>
     {/snippet}
   </Modal>

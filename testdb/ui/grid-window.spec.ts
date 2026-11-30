@@ -85,6 +85,62 @@ test('the corner button selects every row and column for copying', async ({ page
   expect(lines.at(-1)?.split('\t')).toHaveLength(6);
 });
 
+test('the cell context menu copies a cell and confirms it in the grid footer', async ({ page, context, browserName }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
+  await openCustomers(page);
+  const cell = page.locator('#query-results tr[data-row="0"] td').nth(1);
+  const text = await cell.innerText();
+  await cell.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy cell', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  await expect(page.getByText('Copied cell', { exact: true })).toBeVisible();
+  await expect(page.locator('[role="menu"]')).toHaveCount(0);
+});
+
+test('row and column context menus copy their parts', async ({ page, context, browserName }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
+  await openCustomers(page);
+  await page.getByRole('button', { name: 'Select row 1', exact: true }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy row', exact: true }).click();
+  const rowText = await page.evaluate(() => navigator.clipboard.readText());
+  expect(rowText.split('\t')).toHaveLength(6);
+  await expect(page.getByText('Copied 1 row', { exact: true })).toBeVisible();
+
+  const header = page.locator('#query-results thead th').nth(1).locator('button').first();
+  await header.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy column name', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('id');
+  await expect(page.getByText('Copied column name', { exact: true })).toBeVisible();
+});
+
+test('the toolbar copy menu copies rows with headers', async ({ page, context, browserName }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
+  await openCustomers(page);
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Copy rows with headers', exact: true }).click();
+  await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).split('\n')[0]).toBe('id\tname\temail\tcountry\tplan\tcreated_at');
+  const lines = (await page.evaluate(() => navigator.clipboard.readText())).split('\n');
+  expect(lines[1].split('\t')).toHaveLength(6);
+  await expect(page.getByText('Copied 200 rows', { exact: true })).toBeVisible();
+});
+
+test('cell text stays selectable for copying', async ({ page, context, browserName }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
+  await openCustomers(page);
+  const value = page.locator('#query-results tr[data-row="0"] [data-cell]').first();
+  await expect(value).toHaveCSS('user-select', 'auto');
+  await value.selectText();
+  const selected = await page.evaluate(() => getSelection()?.toString() ?? '');
+  expect(selected.length).toBeGreaterThan(0);
+  await page.keyboard.press(`${mod}+c`);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+
+  await value.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy selected text', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+  await expect(page.getByText('Copied text', { exact: true })).toBeVisible();
+});
+
 test('deleting a select-all block keeps rows already marked for deletion', async ({ page }) => {
   await openCustomers(page);
   const edit = page.getByRole('button', { name: 'Edit', exact: true });

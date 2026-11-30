@@ -4,6 +4,9 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+- Improved: copying from the results grid is easier to find. The grid footer has a **Copy** menu, row numbers and column headers have copy menus, cell text can be selected for the platform **Copy** action, and copies confirm quietly in the grid footer instead of opening a toast.
+- Improved: app notices are smaller, shorter and show at the top of the workspace, away from the grid actions. Repeating the same notice refreshes it instead of stacking copies.
+
 ## [0.17.0] - 2026-11-29
 
 - New: a new look. sandb uses paper and ink colors, the Geist fonts and a new app icon, in light and dark mode. The production signals (red tab, red line and production stamp) stay as strong as before.
