@@ -73,7 +73,10 @@ test('JSON view copies full MongoDB documents', async ({ page, context, browserN
   await page.getByRole('menuitem', { name: 'Copy documents as JSON', exact: true }).click();
 
   const text = await page.evaluate(() => navigator.clipboard.readText());
-  const docs = JSON.parse(text) as { items?: Record<string, unknown>[] }[];
+  type Doc = { _id?: { $oid?: string }; total?: { $numberDecimal?: string }; items?: Record<string, unknown>[] };
+  const docs = JSON.parse(text) as Doc[];
+  expect(docs[0]._id).toHaveProperty('$oid');
+  expect(docs[0].total).toHaveProperty('$numberDecimal');
   const withItems = docs.find((doc) => Array.isArray(doc.items) && doc.items.length > 0);
   expect(withItems).toBeTruthy();
   expect(withItems!.items![0]).toHaveProperty('sku');

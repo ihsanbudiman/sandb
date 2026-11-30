@@ -937,7 +937,8 @@
 
   function copyDocuments() {
     const docs = result?.documents ?? [];
-    copyText(copyValue(docs), `Copied ${rowCountText(docs.length)}`);
+    // Documents keep their relaxed Extended JSON wrappers so types such as ObjectId and decimal survive a paste into MongoDB tooling.
+    copyText(JSON.stringify(docs, null, 2), `Copied ${rowCountText(docs.length)}`);
   }
 
   function copyTable(headers = false) {
