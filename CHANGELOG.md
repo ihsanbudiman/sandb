@@ -4,6 +4,9 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+- Improved: the AI assistant has a warmer, more proactive system prompt. It explains progress in short sentences, answers in a more conversational voice, and ends with a concrete next step when one is useful.
+- Improved: the assistant's empty chat now offers contextual starter CTAs with outcomes and icons: guided schema tours, trends to chart, data quality checks and safe write proposals. The demo assistant answers the new tour and data-quality starters.
+
 ## [0.17.0] - 2026-11-29
 
 - New: a new look. sandb uses paper and ink colors, the Geist fonts and a new app icon, in light and dark mode. The production signals (red tab, red line and production stamp) stay as strong as before.

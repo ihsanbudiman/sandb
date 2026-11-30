@@ -7,6 +7,7 @@
   import EngineBadge from './ui/EngineBadge.svelte';
   import { chat, current, deleteSession, openSession, scopeOf, send, sessionsByDate, setSkills, skillsOf } from '../chat.svelte';
   import { ago, sourceLabel } from '../chatParts';
+  import type { ChatSuggestion } from '../chatModel';
   import { environmentLabel, connOf, dbOf, sameSource, type Conn, type Source } from '../connections.svelte';
   import { KEYS, isKey } from '../keys';
   import { Pref } from '../persist.svelte';
@@ -97,22 +98,55 @@
   let showHistory = $state(false);
   let composer = $state<{ focusInput: () => void }>();
 
-  // The scripted demo flows talk about orders; real connections get prompts for their own tables.
+  // Starter prompts are CTAs, not only examples: each names the outcome the click starts. They use the
+  // active database's tables or keys when they are known, with generic exploration prompts as a fallback.
   // `write`: the prompt asks for a change, so it shows only while writes are on.
-  const suggestions = $derived.by(() => {
+  const suggestions = $derived.by((): ChatSuggestion[] => {
     const redisCount = scopeConns.filter((c) => c.engine === 'redis').length;
-    if (redisCount && (redisCount === scopeConns.length || activeConn?.engine === 'redis')) return [
-      { text: 'Which Redis keys are in this database?' },
-      { text: 'How many Redis keys are in this database?' },
-    ];
-    const out: { text: string; write?: boolean }[] = tables.includes('orders') ? [{ text: 'Which order status brings the most revenue?' }, { text: 'Delete cancelled orders older than 90 days', write: true }] : [];
-    for (const t of tables.filter((t) => t !== 'orders').slice(0, 2)) out.push({ text: `Show the latest 20 rows of ${t}` });
     const mongoCount = scopeConns.filter((c) => c.engine === 'mongo').length;
-    if (tables.length) {
-      const noun = mongoCount === 0 ? 'tables' : mongoCount === scopeConns.length ? 'collections' : 'tables and collections';
-      out.push({ text: `What ${noun} are in this database, and what do they hold?` });
+    const redisActive = !!redisCount && (redisCount === scopeConns.length || activeConn?.engine === 'redis');
+    const mongoActive = !!mongoCount && (mongoCount === scopeConns.length || activeConn?.engine === 'mongo');
+    const base = (t: string) => t.split('.').at(-1) ?? t;
+    const baseName = (t: string) => base(t).toLowerCase();
+    const has = (name: string) => tables.some((t) => baseName(t) === name);
+    const first = tables.find((t) => baseName(t) !== 'orders');
+    const out: ChatSuggestion[] = [];
+    const add = (s: ChatSuggestion) => {
+      if (!out.some((x) => x.text === s.text)) out.push(s);
+    };
+
+    if (redisActive) {
+      add({ kind: 'explore', text: 'Map the keyspace', detail: 'Scan keys safely by prefix, type, and size.' });
+      add({ kind: 'answer', text: 'How many keys are in this database?', detail: 'Get the count, then drill into the biggest groups.' });
+      if (has('leaderboard')) add({ kind: 'chart', text: 'Chart the leaderboard scores', detail: 'Turn the sorted set into a ranked visual.' });
+      const key = tables.find((t) => baseName(t) !== 'leaderboard');
+      if (key) add({ kind: 'answer', text: `Inspect the key ${key}`, detail: 'Type, size, fields, and what it appears to store.' });
+      add({ kind: 'answer', text: 'Find keys that look oversized or risky', detail: 'Sample safely; no KEYS * or blocking commands.' });
+    } else if (mongoActive) {
+      add({ kind: 'explore', text: 'Give me a guided tour of these collections', detail: 'What each collection holds, plus useful fields and relationships.' });
+      if (has('orders')) add({ kind: 'chart', text: 'Chart orders by status', detail: 'Aggregate order counts and revenue into a visual.' });
+      if (first) add({ kind: 'answer', text: `Show a sample from ${first}`, detail: `Inspect the shape of ${first}, then summarize what matters.` });
+      add({ kind: 'answer', text: `Check ${first ?? 'the main collection'} for data quality issues`, detail: 'Missing fields, mixed types, duplicates, and outliers.' });
+    } else {
+      if (has('orders')) add({ kind: 'answer', text: 'Which order status drives the most revenue?', detail: 'Group the orders, then explain the top driver.' });
+      const trendName = ['daily_revenue', 'events', 'orders', 'invoices', 'payments'].find((name) => has(name));
+      const trend = trendName ? tables.find((t) => baseName(t) === trendName) : undefined;
+      if (trend) add({ kind: 'chart', text: `Chart ${base(trend).replaceAll('_', ' ')} over time`, detail: 'Use the clearest date field and explain what changed.' });
+      add({ kind: 'explore', text: 'Give me a guided tour of this database', detail: 'Tables, relationships, and what each one holds.' });
+      if (first) {
+        const firstBase = baseName(first);
+        const quality = has('orders') ? first : tables.find((t) => ![firstBase, 'orders', trendName].includes(baseName(t))) ?? first;
+        if (!has('orders')) add({ kind: 'answer', text: `Show 20 rows from ${first}`, detail: 'A quick scan of the data before digging deeper.' });
+        if (quality !== first || has('orders')) add({ kind: 'answer', text: `Check ${quality} for data quality issues`, detail: 'Nulls, duplicates, outliers, and suspicious values.' });
+        else add({ kind: 'explore', text: 'Review this schema for design improvements', detail: 'Keys, indexes, relationships, and naming smells.' });
+      } else {
+        add({ kind: 'answer', text: 'Which tables look most important here?', detail: 'Inspect the schema and rank them by likely business value.' });
+        add({ kind: 'chart', text: 'Find a useful trend to chart', detail: 'Look for time-based data, then visualize the clearest movement.' });
+      }
     }
-    if (redisCount) out.unshift({ text: 'Which Redis keys are in this database?' });
+
+    if (!redisActive && has('orders')) out.splice(1, 0, { kind: 'write', text: 'Delete cancelled orders older than 90 days', detail: 'Count the rows first, then ask for approval before anything runs.', write: true });
+    if (many) out.splice(1, 0, { kind: 'explore', text: 'Compare what these databases hold', detail: 'Inventory each source, then line up overlapping tables and counts.' });
     return out.filter((s) => writesOn || !s.write).slice(0, 4);
   });
 

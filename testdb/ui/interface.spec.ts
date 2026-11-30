@@ -127,6 +127,18 @@ test('long chart titles wrap outside the plot without overlapping its legend', a
   expect(titleLines.join(' ')).toContain(title);
 });
 
+test('assistant empty state offers contextual starter CTAs', async ({ page }) => {
+  await expect(page.getByText('Start here', { exact: true })).toBeVisible();
+  const first = page.getByRole('button', { name: /Which order status drives the most revenue/ });
+  await expect(first).toContainText('Group the orders, then explain the top driver.');
+  await expect(page.getByRole('button', { name: /Chart daily revenue over time/ })).toContainText('Use the clearest date field');
+  await expect(page.getByRole('button', { name: /Check customers for data quality issues/ })).toContainText('Nulls, duplicates, outliers');
+  await expect(page.getByRole('button', { name: /Delete cancelled orders/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /Give me a guided tour of this database/ }).click();
+  await expect(page.getByText('Give me a guided tour of this database', { exact: true })).toBeVisible();
+  await expect(page.getByText(/lay of the land on/)).toBeVisible({ timeout: 10_000 });
+});
+
 test('chat activity shows thinking and database calls in order without hiding the final answer', async ({ page }) => {
   // The demo reply runs on timers (about 2.5 s in total). A paused clock holds it open, so the
   // checks of the live state do not race the reply on a slow or busy machine. The fake clock is
