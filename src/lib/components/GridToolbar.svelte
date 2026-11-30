@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Download, FileCode, Eye, LoaderCircle, Minus, Pencil, Plus, Sparkles, Undo2 } from '@lucide/svelte';
+  import { ChevronDown, Copy, Download, FileCode, Eye, LoaderCircle, Minus, Pencil, Plus, Sparkles, Undo2 } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import type { QueryResult } from '../api';
   import { pendingCount, type Edits } from '../editModel';
@@ -19,9 +19,12 @@
     loading: boolean;
     view: 'columns' | 'json';
     exportMsg: ExportMessage | null;
+    copyMsg: { ok: boolean; text: string } | null;
+    copyOpen: boolean;
     canExportSql: boolean;
     fileExport: boolean;
     selectedCount: number;
+    oncopymenu: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
     onedit: () => void;
     onnew: () => void;
     ondelete: () => void;
@@ -41,7 +44,7 @@
 <footer class="@container flex h-sub-toolbar shrink-0 items-center gap-1 border-t border-line px-2 text-sm text-muted">
   {@render props.windowControls?.()}
   {#if props.result}
-    {@const { result, edits, mongo, redis, canEditRows, deleteBlocker, blocker, preparing, loading, view, exportMsg, canExportSql, fileExport, selectedCount, onedit, onnew, ondelete, ondiscard, onpreview, onsave, onview, onexport, onexportsql, onreview } = props}
+    {@const { result, edits, mongo, redis, canEditRows, deleteBlocker, blocker, preparing, loading, view, exportMsg, copyMsg, copyOpen, canExportSql, fileExport, selectedCount, oncopymenu, onedit, onnew, ondelete, ondiscard, onpreview, onsave, onview, onexport, onexportsql, onreview } = props}
     {@const count = pendingCount(edits)}
     {#if props.windowControls}<span class="mx-0.5 h-4 w-px shrink-0 bg-line"></span>{/if}
     <span class="shrink-0" title={blocker ?? (edits.on ? 'Leave edit mode' : mongo ? 'Edit documents in this result' : 'Edit rows in this result')}>
@@ -76,10 +79,14 @@
         <button class="seg-item {view === 'json' ? 'seg-on' : ''}" role="tab" aria-selected={view === 'json'} onclick={() => onview('json')}>JSON</button>
       </div>
     {/if}
+    {#if copyMsg}
+      <span class="shrink-0 px-1 text-xs {copyMsg.ok ? 'text-ok' : 'text-danger'}" role={copyMsg.ok ? 'status' : 'alert'}>{copyMsg.text}</span>
+    {/if}
     {#if exportMsg}
       <span class="min-w-0 truncate text-xs {exportMsg.ok ? 'text-ok' : 'text-danger'}" title={exportMsg.text}>{exportMsg.text}</span>
     {/if}
     <div class="ml-auto flex shrink-0 items-center gap-1">
+      <button class="btn btn-sm btn-ghost" title="Copy rows or the selected block" aria-label="Copy" aria-haspopup="menu" aria-expanded={copyOpen} onclick={oncopymenu}><Copy size={13} /><span class="hidden @[44rem]:inline">Copy</span><ChevronDown size={11} /></button>
       {#if onreview}
         <button class="btn btn-sm btn-ghost text-accent" title="Send this plan to the assistant for a performance review" onclick={onreview}><Sparkles size={13} /><span class="hidden @[44rem]:inline">Review with AI</span></button>
       {/if}
