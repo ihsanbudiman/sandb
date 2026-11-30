@@ -35,6 +35,14 @@ export type ChartPart = { kind: 'chart'; spec: ChartSpec; columns: string[]; row
 
 export type Part = { kind: 'text' | 'reasoning'; text: string } | ToolPart | ErrorPart | ChartPart;
 
+/** One clickable starter prompt in the assistant's empty state. `write` hides it while write mode is off. */
+export type ChatSuggestion = {
+  kind: 'explore' | 'answer' | 'chart' | 'write';
+  text: string;
+  detail: string;
+  write?: boolean;
+};
+
 export function lastToolIndex(parts: Part[]) {
   for (let i = parts.length - 1; i >= 0; i--) {
     if (parts[i].kind === 'tool') return i;

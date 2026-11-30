@@ -147,6 +147,50 @@ async function reply(request: ChatRequest, script: Script, emit: (e: ChatEvent) 
   const tables = Object.keys(schema);
   const wantsSqlBlock = /\bsql\s+(?:block|code|snippet)\b/i.test(text);
 
+  if (/\bguided tour\b|\btables look most important\b/i.test(text)) {
+    await stream('I’ll scan the schema and connect the dots.', 'reasoning');
+    const l = call('list', 'list_tables', {});
+    await waiting(400);
+    done(l, `${tables.length} tables · 22 ms`, { result: { rows: tables.length, ms: 22 } });
+    const lines = tables.map((t) => {
+      const cols = schema[t].slice(0, 4).join(', ');
+      return `- **${t}** — ${cols || 'a rollup without exposed columns'}${schema[t].length > 4 ? ', …' : ''}`;
+    }).join('\n');
+    const hub = tables.includes('orders') ? 'orders' : tables.includes('events') ? 'events' : tables[0];
+    await stream(`Here’s the lay of the land on **${conn.name}**:\n\n${lines}\n\n**${hub}** looks like the best place to start because it is closest to the activity. Want me to map the relationships or check one table for data quality next?`);
+    return;
+  }
+
+  if (/\bdata quality\b/i.test(text)) {
+    const wanted = /check\s+[`"']?([\w.]+)[`"']?\s+for\s+data quality/i.exec(text)?.[1]?.split('.').at(-1);
+    const target = (wanted ? tables.find((t) => t.toLowerCase() === wanted.toLowerCase()) : undefined) ?? tables[0];
+    const data = tableData(schema, target);
+    const rows = [...data.base, ...data.added];
+    const columns = schema[target];
+    await stream(`I’ll profile **${target}** before calling anything a problem.`, 'reasoning');
+    const d = call('describe', 'describe_table', { table: target });
+    await waiting(450);
+    done(d, `${columns.length} columns · ${rows.length.toLocaleString()} rows`);
+    const q = call('read', 'run_read_query', { sql: `SELECT *\nFROM ${nsOf(conn.engine, target)}.${target}\nLIMIT 100;` });
+    await waiting(650);
+    const sample = rows.slice(0, 100);
+    done(q, `${sample.length} rows · 37 ms`, { result: { rows: sample.length, ms: 37 }, columns, rows: rowsOf(sample, columns) });
+    const nullCounts = columns
+      .map((c) => ({ c, n: sample.filter((r) => r[c] === null || r[c] === undefined).length }))
+      .filter((x) => x.n > 0)
+      .sort((a, b) => b.n - a.n);
+    const emails = sample.map((r) => r.email).filter((v): v is string => typeof v === 'string');
+    const counts = new Map<string, number>();
+    for (const email of emails) counts.set(email, (counts.get(email) ?? 0) + 1);
+    const repeated = [...counts.values()].filter((n) => n > 1);
+    const findings: string[] = [];
+    if (repeated.length) findings.push(`**${repeated.length} repeated email values** across ${repeated.reduce((a, n) => a + n, 0)} sampled rows`);
+    for (const x of nullCounts.slice(0, 2)) findings.push(`**${x.c}** is empty in ${x.n} of ${sample.length} sampled rows`);
+    if (!findings.length) findings.push('No obvious null or duplicate hotspots in the sample');
+    await stream(`**${target}** first-pass quality check:\n\n${findings.map((f) => `- ${f}`).join('\n')}\n\nI’d verify the top issue with a targeted query before changing anything. Want me to show the duplicate groups or move to the next table?`);
+    return;
+  }
+
   if (WRITE.test(text) && !wantsSqlBlock) {
     const first = tables[0];
     const t1 = call('describe', 'describe_table', { table: first });
@@ -192,6 +236,30 @@ async function reply(request: ChatRequest, script: Script, emit: (e: ChatEvent) 
   const findTable = (name: string) => tables.find((t) => t.toLowerCase() === name.toLowerCase());
   let target = named ? findTable(named) : tables.find((t) => new RegExp(`\\b${t}\\b`, 'i').test(text));
 
+  if (!named && schema.daily_revenue && /\b(chart|graph|plot)\b/i.test(text) && /\b(daily revenue|over time|trend)\b/i.test(text)) {
+    await stream('I’ll use the daily rollup and check the shape before charting it.', 'reasoning');
+    const q = call('chart', 'render_chart', { sql: 'SELECT day, revenue\nFROM analytics.daily_revenue\nORDER BY day\nLIMIT 30;' });
+    await waiting(800);
+    const points = tableData(schema, 'daily_revenue').base.slice(0, 30);
+    const rows = points.map((r) => [String(r.day), Number(r.revenue)]);
+    emit({
+      type: 'chart',
+      id: q,
+      spec: { type: 'line', title: 'Daily revenue', x: 'day', y: ['revenue'], stacked: false },
+      columns: ['day', 'revenue'],
+      rows,
+      truncated: false,
+    });
+    done(q, `Line chart · ${rows.length} rows · 48 ms`, { result: { rows: rows.length, ms: 48 } });
+    const avg = (xs: number[]) => xs.reduce((a, n) => a + n, 0) / xs.length;
+    const firstAvg = avg(rows.slice(0, 7).map((r) => Number(r[1])));
+    const lastAvg = avg(rows.slice(-7).map((r) => Number(r[1])));
+    const change = ((lastAvg - firstAvg) / firstAvg) * 100;
+    const peak = points.reduce((a, r) => (Number(r.revenue) > Number(a.revenue) ? r : a), points[0]);
+    await stream(`Daily revenue is **${change >= 0 ? 'up' : 'down'} ${Math.abs(change).toFixed(1)}%** when the first and last weeks are compared. The peak is **$${Number(peak.revenue).toLocaleString(undefined, { maximumFractionDigits: 0 })}** on ${peak.day}. Want me to compare orders and refunds over the same period?`);
+    return;
+  }
+
   if (!named && schema.orders && /\b(chart|graph|plot|report)\b/i.test(text)) {
     const q = call('chart', 'render_chart', { sql: 'SELECT status, sum(total) AS revenue\nFROM public.orders\nGROUP BY status\nORDER BY revenue DESC;' });
     await waiting(800);
@@ -236,7 +304,7 @@ async function reply(request: ChatRequest, script: Script, emit: (e: ChatEvent) 
       { status: 'refunded', orders: 1470, revenue: -98220.4 },
     ];
     done(q, '5 rows · 84 ms', { result: { rows: 5, ms: 84 }, columns, rows: rowsOf(rows, columns) });
-    await stream('**Paid** orders bring the most revenue ($1.84M from 21,480 orders), then **shipped** ($1.29M). About 8% of orders are cancelled, and refunds remove about $98K.');
+    await stream('**Paid** orders bring the most revenue ($1.84M from 21,480 orders), then **shipped** ($1.29M). About 8% of orders are cancelled, and refunds remove about $98K. Want me to chart the monthly trend or break paid revenue down by customer next?');
     return;
   }
 
@@ -253,12 +321,13 @@ async function reply(request: ChatRequest, script: Script, emit: (e: ChatEvent) 
   await waiting(500);
   done(t1, `${schema[target].length} columns · ${total.toLocaleString()} rows`);
   await stream('Now I’ll read a small sample.');
-  const q = call('read', 'run_read_query', { sql: `SELECT *\nFROM ${nsOf(conn.engine, target)}.${target}\nLIMIT 5;` });
+  const limit = /\b20\s+rows\b/i.test(text) ? 20 : 5;
+  const q = call('read', 'run_read_query', { sql: `SELECT *\nFROM ${nsOf(conn.engine, target)}.${target}\nLIMIT ${limit};` });
   await waiting(700);
-  const rows = data.base.slice(0, 5);
+  const rows = data.base.slice(0, limit);
   done(q, `${rows.length} row${rows.length === 1 ? '' : 's'} · 41 ms`, { result: { rows: rows.length, ms: 41 }, columns: schema[target], rows: rowsOf(rows, schema[target]) });
   await stream('The sample is ready to summarize.', 'reasoning');
-  await stream(`Here are the first ${rows.length} rows of **${target}** (${total.toLocaleString()} rows in total). Ask me to filter or summarize them.`);
+  await stream(`Here are the first ${rows.length} rows of **${target}** (${total.toLocaleString()} rows in total). Want me to filter, summarize, or chart them next?`);
 }
 
 /** Waits for Approve/Deny; a cancel resolves it as a denial. */
