@@ -1,6 +1,8 @@
 [package]
 name = "sandb"
-version = "0.17.0"
+# Keep fixed: package.json is the app version. Changing the crate version invalidates
+# the whole incremental release cache.
+version = "0.0.0"
 description = "Light database client with a BYOK AI chat"
 edition = "2024"
 rust-version = "1.90"
@@ -8,7 +10,14 @@ default-run = "sandb"
 
 [lib]
 name = "sandb_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop builds link the library into the binary; mobile crate types would only add link work.
+crate-type = ["rlib"]
+
+[profile.release]
+# Release builds are often repeated on the release machine. Use small codegen units so
+# incremental compilation can reuse the unchanged parts of this large crate.
+incremental = true
+codegen-units = 256
 
 [[bin]]
 name = "sandb"

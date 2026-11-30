@@ -17,7 +17,7 @@ sandb uses Semantic Versioning (`MAJOR.MINOR.PATCH`). `package.json` holds the o
 ## Release a new version
 
 1. Change `version` in `package.json` (for example `0.1.0` to `0.2.0`).
-   Optional: set the same version in `src-tauri/Cargo.toml`. The app does not read it.
+   Do not change the fixed version in `src-tauri/Cargo.toml`; changing it makes Cargo discard the incremental release cache.
 2. In `CHANGELOG.md`, move the `[Unreleased]` items under a new `## [0.2.0] - <date>` heading.
 3. Run the checks, then commit and push:
 
@@ -35,7 +35,7 @@ sandb uses Semantic Versioning (`MAJOR.MINOR.PATCH`). `package.json` holds the o
 
    `scripts/release.sh` builds Apple Silicon and Intel, signs them, and writes `latest.json`. Then it tags `HEAD` as `v<version>`, pushes the tag, and publishes the GitHub Release with `gh`.
    It stops before the build if tracked files have changes, if the release exists, or if `CHANGELOG.md` has no `## [x.y.z]` section for the version. The items of that section become the release notes on GitHub and in `latest.json`.
-   The build files stay in `src-tauri/target/release-upload/v<version>/`.
+   The build files stay in `src-tauri/target/release-upload/v<version>/`. Rust compile logs stay beside them; bundling and Keychain signing stay serial.
 5. Installed apps see the update at the next start, or with Settings > Updates > Check for updates.
 6. On the first start after the update, the app shows a "What's new" dialog with the `CHANGELOG.md` sections from the last version that was opened up to the new version. The app bundles `CHANGELOG.md` at build time, so a section must exist before the build.
 

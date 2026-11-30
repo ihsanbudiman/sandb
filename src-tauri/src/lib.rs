@@ -32,6 +32,10 @@ impl core::mcp::StateHandle for AppHandle {
     fn state(&self) -> &AppState {
         Manager::state::<AppState>(self).inner()
     }
+
+    fn version(&self) -> String {
+        self.package_info().version.to_string()
+    }
 }
 
 /// The default menu's Quit is the native `terminate:` action, which exits without a close request

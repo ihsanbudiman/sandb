@@ -52,11 +52,24 @@ out="src-tauri/target/release-upload/$tag"
 rm -rf "$out"
 mkdir -p "$out"
 
+step "Build frontend"
+pnpm build
+
+# The frontend is already built, so the empty hook keeps the Tauri invocations below
+# from writing dist/ again. Compile through the same cargo command Tauri runs, including
+# its custom-protocol feature and TAURI_CONFIG override, so bundling reuses these objects
+# instead of compiling again.
 # target, updater arch suffix, latest.json platform
 for spec in "aarch64-apple-darwin aarch64 darwin-aarch64" "x86_64-apple-darwin x64 darwin-x86_64"; do
   read -r target arch platform <<<"$spec"
-  step "Build $target"
-  pnpm tauri build --target "$target"
+  step "Compile $target"
+  TAURI_CONFIG='{"build":{"beforeBuildCommand":""}}' \
+    cargo build --manifest-path src-tauri/Cargo.toml --bins \
+    --features tauri/custom-protocol --release --target "$target" \
+    2>&1 | tee "$out/compile-$target.log"
+
+  step "Bundle $target"
+  pnpm tauri build --target "$target" --config '{"build":{"beforeBuildCommand":""}}'
   bundle="src-tauri/target/$target/release/bundle"
   cp "$bundle/dmg/sandb_${v}_${arch}.dmg" "$out/"
   cp "$bundle/macos/sandb.app.tar.gz" "$out/sandb_${arch}.app.tar.gz"
