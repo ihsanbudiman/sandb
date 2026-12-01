@@ -375,7 +375,7 @@ async fn run_in_session(
                         s.queries.clear();
                     } else if count_query {
                         s.query_count = s.query_count.saturating_add(1);
-                        s.queries.push(sql.clone());
+                        s.queries.push(execution_stmts[i].clone());
                     }
                     results.extend(r);
                     done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);

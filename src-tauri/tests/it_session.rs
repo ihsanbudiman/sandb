@@ -17,7 +17,7 @@ use common::Ctx;
 use sandb_lib::core::connections::{ConnectionInput, Env};
 use sandb_lib::core::result::{ApplyEditsRequest, EditKind, EditOperation, TypedValue};
 use sandb_lib::core::result::ExportRequest;
-use sandb_lib::core::result::{QueryRun, RunRequest};
+use sandb_lib::core::result::{QueryRun, RunRequest, RunSort};
 use sandb_lib::core::db::session::{self, TabStatus};
 use sandb_lib::core::engine::Engine;
 use sandb_lib::core::ops;
@@ -338,6 +338,30 @@ async fn status_counts_completed_queries_inside_transaction() {
         })
         .await;
     }
+}
+
+/// Sorting rewrites the SELECT the server receives; the transaction list shows that rewritten
+/// query rather than the unsorted editor text.
+#[tokio::test]
+async fn status_lists_the_sorted_query_that_ran() {
+    let c = prod_ctx("pg16", Engine::Pg, common::pg16());
+    with_scratch(&c, async |c: &Ctx, t: &str| {
+        run_tab_ok(c, &format!("INSERT INTO {t} VALUES (1, 10)"), "tab").await;
+        let mut sorted = req(c, &format!("SELECT id FROM {t}"), Some("tab"));
+        sorted.sort = Some(RunSort {
+            column: "id".into(),
+            column_index: 0,
+            ascending: false,
+        });
+        ops::run_query(&c.st, sorted).await.unwrap();
+
+        let st = status(c, "tab").await.unwrap();
+        let listed = st.queries.last().expect("the sorted read is listed");
+        assert!(listed.contains("ORDER BY"), "the sorted SQL is missing: {listed}");
+        assert!(listed.contains("DESC"), "the sort direction is missing: {listed}");
+        rollback(c, "tab").await.unwrap();
+    })
+    .await;
 }
 
 /// MySQL commits DDL implicitly even inside a transaction: status must report it and the
