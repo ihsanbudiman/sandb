@@ -38,6 +38,7 @@
   import CommandPalette, { type PaletteTable } from './lib/components/CommandPalette.svelte';
   import DeleteConnectionDialog from './lib/components/DeleteConnectionDialog.svelte';
   import TargetBar from './lib/components/TargetBar.svelte';
+  import TransactionQueries from './lib/components/TransactionQueries.svelte';
   import TableProperties from './lib/components/TableProperties.svelte';
   import TableFilterBar from './lib/components/TableFilterBar.svelte';
   import SavedQueries from './lib/components/SavedQueries.svelte';
@@ -76,6 +77,8 @@
 
   let editor = $state<{ commands(): EditorCommands }>();
   let scriptInput = $state<HTMLInputElement>();
+  let txQueriesOpen = $state(false);
+  let txQueriesAnchor = $state<HTMLButtonElement>();
 
   // Capture phase so ⌘K wins even while CodeMirror has focus.
   $effect(() => {
@@ -1048,19 +1051,30 @@
     {/if}
     {:else}
     <!-- Like the query cards on the sandb site: a ruled head with the engine's name in its own ink. -->
-    <div class="flex min-h-pane-header shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-b border-line px-2.5 py-1.5">
-      <div class="flex min-w-52 flex-1 items-center gap-1.5 xl:min-w-72">
-      <span class="eyebrow hidden shrink-0 border-r border-line pr-3 pl-1.5 2xl:inline {engines[conn.engine].badge}">{engines[conn.engine].label.split(' ')[0]} {isRedis(conn) ? 'command' : 'query'}</span>
+    <div class="@container flex min-h-pane-header shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-b border-line px-2.5 py-1.5">
+      <div class="flex min-w-52 flex-1 items-center gap-1.5 @[72rem]:min-w-72">
+      <span class="eyebrow hidden shrink-0 border-r border-line pr-3 pl-1.5 @[72rem]:inline {engines[conn.engine].badge}">{engines[conn.engine].label.split(' ')[0]} {isRedis(conn) ? 'command' : 'query'}</span>
       <TargetBar {conn} {database} {switching} onconn={(conn) => switchTarget({ conn })} ondb={(database) => switchTarget({ database })} />
       {#if manualCommit(conn)}
         {@const st = tab.status}
         <!-- An aborted transaction counts as pending; Rollback is the way out of it. Disabled buttons do not show tooltips reliably, so the wrappers carry the title. -->
-        <div class="flex w-18 shrink-0 items-center gap-1 border-l border-line pl-1.5 xl:w-41">
-          <span class="flex-1" title="Commit the tab's open transaction"><button class="btn btn-ghost w-full px-1.5" onclick={() => endActive(true)} disabled={!st?.txOpen || st.aborted || !!busy || txButtons.busy || !!switching} title="Commit the tab's open transaction" aria-label="Commit"><Check size={13} /> <span class="hidden xl:inline">Commit</span></button></span>
-          <span class="flex-1" title="Roll back the tab's open transaction"><button class="btn btn-ghost w-full px-1.5" onclick={() => endActive(false)} disabled={!st?.txOpen || !!busy || txButtons.busy || !!switching} title="Roll back the tab's open transaction" aria-label="Rollback"><Undo2 size={13} /> <span class="hidden xl:inline">Rollback</span></button></span>
+        <div class="flex w-18 shrink-0 items-center gap-1 border-l border-line pl-1.5 @[64rem]:w-41">
+          <span class="flex-1" title="Commit the tab's open transaction"><button class="btn btn-ghost w-full px-1.5" onclick={() => endActive(true)} disabled={!st?.txOpen || st.aborted || !!busy || txButtons.busy || !!switching} title="Commit the tab's open transaction" aria-label="Commit"><Check size={13} /> <span class="hidden @[64rem]:inline">Commit</span></button></span>
+          <span class="flex-1" title="Roll back the tab's open transaction"><button class="btn btn-ghost w-full px-1.5" onclick={() => endActive(false)} disabled={!st?.txOpen || !!busy || txButtons.busy || !!switching} title="Roll back the tab's open transaction" aria-label="Rollback"><Undo2 size={13} /> <span class="hidden @[64rem]:inline">Rollback</span></button></span>
         </div>
         {#if st?.txOpen}
-          <span class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-warn" role="status" title="Transaction open"><span class="size-1.5 shrink-0 rounded-full bg-warn"></span> <span class="truncate">Transaction open</span></span>
+          {@const n = st.queryCount}
+          <button
+            bind:this={txQueriesAnchor}
+            class="focus-ring flex min-w-0 items-center gap-1.5 rounded px-1 text-left text-sm font-medium text-warn hover:bg-hover"
+            title="Show the {n} quer{n === 1 ? 'y' : 'ies'} completed inside the open transaction"
+            aria-haspopup="dialog"
+            aria-expanded={txQueriesOpen}
+            onclick={() => (txQueriesOpen = !txQueriesOpen)}
+          ><span class="size-1.5 shrink-0 rounded-full bg-warn"></span> <span class="truncate"><span class="hidden @[48rem]:inline">Transaction open ·{' '}</span>{n} quer{n === 1 ? 'y' : 'ies'}</span><ChevronDown size={11} class="shrink-0 {txQueriesOpen ? 'rotate-180' : ''}" /></button>
+          {#if txQueriesOpen && txQueriesAnchor}
+            <TransactionQueries anchor={txQueriesAnchor} queries={st.queries} onclose={() => (txQueriesOpen = false)} />
+          {/if}
         {/if}
         {#if txButtons.error?.tab === tab.id}<span class="min-w-0 truncate text-sm text-danger" role="alert">{txButtons.error.text}</span>{/if}
       {/if}
@@ -1069,25 +1083,25 @@
       <!-- statementKind reads SQL keywords, so only SQL tabs have a Read/Write cue. -->
       {#if isSql(conn)}
         {#if kind === 'read'}
-          <span class="hidden shrink-0 px-1 text-sm font-medium text-ok lg:inline" role="status" title="This query only reads data">Read</span>
+          <span class="hidden shrink-0 px-1 text-sm font-medium text-ok @[56rem]:inline" role="status" title="This query only reads data">Read</span>
         {:else if kind === 'write'}
           <span class="shrink-0 px-1 text-sm font-medium text-warn" role="status" title="This query changes data">Write</span>
         {/if}
       {/if}
       <!-- A saved, unchanged tab shows "Saved"; ⌘S then has nothing to write. -->
-      <button class="btn btn-ghost shrink-0 px-2 xl:px-2.5" onclick={() => saveQuery()} disabled={!savedQ && kind === 'empty'} title={savedQ ? (tabClean ? `“${savedQ.name}” is saved · ${KEYS.saveAs.hint} saves a copy` : `Save changes to “${savedQ.name}” (${KEYS.save.hint})`) : `Save query (${KEYS.save.hint})`} aria-label={tabClean ? 'Saved' : 'Save query'}>
+      <button class="btn btn-ghost shrink-0 px-2 @[64rem]:px-2.5" onclick={() => saveQuery()} disabled={!savedQ && kind === 'empty'} title={savedQ ? (tabClean ? `“${savedQ.name}” is saved · ${KEYS.saveAs.hint} saves a copy` : `Save changes to “${savedQ.name}” (${KEYS.save.hint})`) : `Save query (${KEYS.save.hint})`} aria-label={tabClean ? 'Saved' : 'Save query'}>
         {#if tabClean}<Check size={13} class="text-ok" />{:else}<Save size={13} />{/if}
-        <span class="hidden xl:inline">{tabClean ? 'Saved' : 'Save'}</span>
+        <span class="hidden @[64rem]:inline">{tabClean ? 'Saved' : 'Save'}</span>
       </button>
       <!-- Opens the chat on this tab's database. With the chat already open, narrow toolbars drop it. -->
-      <button class="btn btn-ghost shrink-0 px-2 2xl:px-2.5 {ui.chatOpen ? 'hidden lg:inline-flex' : ''}" onclick={openChatOnTab} title="Explain with AI" aria-label="Explain with AI"><Sparkles size={13} /> <span class="hidden 2xl:inline">Explain with AI</span></button>
+      <button class="btn btn-ghost shrink-0 px-2 @[72rem]:px-2.5 {ui.chatOpen ? 'hidden @[56rem]:inline-flex' : ''}" onclick={openChatOnTab} title="Explain with AI" aria-label="Explain with AI"><Sparkles size={13} /> <span class="hidden @[72rem]:inline">Explain with AI</span></button>
       {#if busy}
         {#if busy.script}
           {@const s = busy.script}
           <!-- Total is 0 until the first poll answers. -->
           <span class="flex min-w-0 items-center gap-2 text-sm text-muted" role="status" title="Running {s.name}">
             <span class="max-w-40 truncate">{s.name}</span>
-            <span class="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-hover xl:w-16" role="progressbar" aria-label="Script progress" aria-valuenow={s.done} aria-valuemin={0} aria-valuemax={s.total || undefined}>
+            <span class="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-hover @[64rem]:w-16" role="progressbar" aria-label="Script progress" aria-valuenow={s.done} aria-valuemin={0} aria-valuemax={s.total || undefined}>
               <span class="block h-full rounded-full bg-accent motion-safe:transition-[width] motion-safe:duration-150" style:width="{s.total ? (s.done / s.total) * 100 : 0}%"></span>
             </span>
             <span class="shrink-0 font-mono text-xs tabular-nums">{s.total ? `${s.done}/${s.total}` : '…'}</span>
@@ -1096,7 +1110,7 @@
         <span class="font-mono text-xs text-muted tabular-nums">{((now - busy.started) / 1000).toFixed(1)} s</span>
         <button class="btn btn-secondary" onclick={cancel} title="Cancel the running query"><Square size={12} class="fill-current" /> Cancel</button>
       {:else}
-        <button class="btn btn-primary shrink-0 pr-2" onclick={() => run({ sql: currentSql() })} disabled={kind === 'empty' || !!switching} title="Run the selection, or the statement at the cursor"><Play size={12} class="fill-current" /> Run <kbd class="ml-0.5 hidden font-sans text-xs font-normal xl:inline" aria-hidden="true">{KEYS.run.hint}</kbd></button>
+        <button class="btn btn-primary shrink-0 pr-2" onclick={() => run({ sql: currentSql() })} disabled={kind === 'empty' || !!switching} title="Run the selection, or the statement at the cursor"><Play size={12} class="fill-current" /> Run <kbd class="ml-0.5 hidden font-sans text-xs font-normal @[64rem]:inline" aria-hidden="true">{KEYS.run.hint}</kbd></button>
       {/if}
       </div>
     </div>

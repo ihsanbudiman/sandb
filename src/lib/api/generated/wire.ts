@@ -617,7 +617,15 @@ export type TabStatus = { open: boolean, txOpen: boolean, pending: boolean,
 /**
  * PG: the transaction aborted; only ROLLBACK helps.
  */
-aborted: boolean, };
+aborted: boolean, 
+/**
+ * User statements that completed inside the open transaction (BEGIN/COMMIT themselves excluded).
+ */
+queryCount: number, 
+/**
+ * The successful statements behind `query_count`, in the order they completed.
+ */
+queries: Array<string>, };
 
 export type TabStatusArgs = { tabId: string, };
 
