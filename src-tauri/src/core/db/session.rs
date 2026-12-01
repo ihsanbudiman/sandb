@@ -31,10 +31,12 @@ pub struct TabSession {
     pub aborted: bool,
     /// User statements that completed inside the open transaction (BEGIN/COMMIT themselves excluded).
     pub query_count: u32,
+    /// The successful statements behind `query_count`, in the order they completed.
+    pub queries: Vec<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TabStatus {
     pub open: bool,
@@ -44,6 +46,8 @@ pub struct TabStatus {
     pub aborted: bool,
     /// User statements that completed inside the open transaction (BEGIN/COMMIT themselves excluded).
     pub query_count: u32,
+    /// The successful statements behind `query_count`, in the order they completed.
+    pub queries: Vec<String>,
 }
 
 enum Slot {
@@ -341,6 +345,7 @@ async fn open(ctx: &Ctx<'_>, conn: &Connection, database: &str) -> Result<TabSes
         dirty: false,
         aborted: false,
         query_count: 0,
+        queries: Vec::new(),
     })
 }
 
@@ -356,6 +361,7 @@ pub async fn begin_if_needed(s: &mut TabSession) -> Result<(), AppError> {
     s.dirty = false;
     s.aborted = false;
     s.query_count = 0;
+    s.queries.clear();
     Ok(())
 }
 
@@ -370,6 +376,7 @@ pub async fn refresh(s: &mut TabSession) {
         s.aborted = tx.aborted;
         if !tx.open {
             s.query_count = 0;
+            s.queries.clear();
         }
     }
 }
@@ -394,6 +401,7 @@ async fn end_if_clean(s: &mut TabSession) {
         s.dirty = false;
         s.aborted = false;
         s.query_count = 0;
+        s.queries.clear();
     }
 }
 
@@ -473,6 +481,7 @@ pub async fn status(
         pending: pending(&mut s).await,
         aborted: s.aborted,
         query_count: s.query_count,
+        queries: s.queries.clone(),
     };
     registry.put(tab_id, s).await;
     Ok(Some(out))

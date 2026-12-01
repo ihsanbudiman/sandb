@@ -38,6 +38,7 @@
   import CommandPalette, { type PaletteTable } from './lib/components/CommandPalette.svelte';
   import DeleteConnectionDialog from './lib/components/DeleteConnectionDialog.svelte';
   import TargetBar from './lib/components/TargetBar.svelte';
+  import TransactionQueries from './lib/components/TransactionQueries.svelte';
   import TableProperties from './lib/components/TableProperties.svelte';
   import TableFilterBar from './lib/components/TableFilterBar.svelte';
   import SavedQueries from './lib/components/SavedQueries.svelte';
@@ -76,6 +77,8 @@
 
   let editor = $state<{ commands(): EditorCommands }>();
   let scriptInput = $state<HTMLInputElement>();
+  let txQueriesOpen = $state(false);
+  let txQueriesAnchor = $state<HTMLButtonElement>();
 
   // Capture phase so ⌘K wins even while CodeMirror has focus.
   $effect(() => {
@@ -1061,7 +1064,17 @@
         </div>
         {#if st?.txOpen}
           {@const n = st.queryCount}
-          <span class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-warn" role="status" title="Transaction open · {n} quer{n === 1 ? 'y' : 'ies'} completed inside it"><span class="size-1.5 shrink-0 rounded-full bg-warn"></span> <span class="truncate"><span class="hidden @[48rem]:inline">Transaction open ·{' '}</span>{n} quer{n === 1 ? 'y' : 'ies'}</span></span>
+          <button
+            bind:this={txQueriesAnchor}
+            class="focus-ring flex min-w-0 items-center gap-1.5 rounded px-1 text-left text-sm font-medium text-warn hover:bg-hover"
+            title="Show the {n} quer{n === 1 ? 'y' : 'ies'} completed inside the open transaction"
+            aria-haspopup="dialog"
+            aria-expanded={txQueriesOpen}
+            onclick={() => (txQueriesOpen = !txQueriesOpen)}
+          ><span class="size-1.5 shrink-0 rounded-full bg-warn"></span> <span class="truncate"><span class="hidden @[48rem]:inline">Transaction open ·{' '}</span>{n} quer{n === 1 ? 'y' : 'ies'}</span><ChevronDown size={11} class="shrink-0 {txQueriesOpen ? 'rotate-180' : ''}" /></button>
+          {#if txQueriesOpen && txQueriesAnchor}
+            <TransactionQueries anchor={txQueriesAnchor} queries={st.queries} onclose={() => (txQueriesOpen = false)} />
+          {/if}
         {/if}
         {#if txButtons.error?.tab === tab.id}<span class="min-w-0 truncate text-sm text-danger" role="alert">{txButtons.error.text}</span>{/if}
       {/if}

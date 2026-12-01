@@ -357,27 +357,34 @@ export async function runQuery(args: RunQueryArgs) {
     let txOpen = !!old;
     let pending = old?.pending ?? false;
     let queryCount = old?.queryCount ?? 0;
+    let queries = old?.queries ?? [];
     for (const part of request.sql.split(';')) {
       if (/^\s*(commit|rollback|end)\b/i.test(part)) {
         txOpen = false;
         pending = false;
         queryCount = 0;
+        queries = [];
       } else if (/^\s*(begin|start\s+transaction)\b/i.test(part)) {
         if (!txOpen) {
           txOpen = true;
           pending = false;
           queryCount = 0;
+          queries = [];
         }
       } else if (statementKind(part) !== 'empty') {
         if (!txOpen && statementKind(part) === 'write') {
           txOpen = true;
           queryCount = 0;
+          queries = [];
         }
-        if (txOpen) queryCount++;
+        if (txOpen) {
+          queryCount++;
+          queries.push(part.trim().replace(/\s+/g, ' '));
+        }
         if (statementKind(part) === 'write') pending = true;
       }
     }
-    if (txOpen) sessions.set(request.tabId, { connId: c.id, pending, queryCount });
+    if (txOpen) sessions.set(request.tabId, { connId: c.id, pending, queryCount, queries });
     else sessions.delete(request.tabId);
   }
   return { statements, elapsedMs: statements.reduce((n, s) => n + s.elapsedMs, 0) };
@@ -404,6 +411,10 @@ export async function applyEdits(args: ApplyEditsArgs) {
       connId: c.id,
       pending: true,
       queryCount: (old?.queryCount ?? 0) + request.operations.length,
+      queries: [
+        ...(old?.queries ?? []),
+        ...request.operations.map((op) => `${op.kind.toUpperCase()} grid row in ${request.sql.replace(/\s+/g, ' ').trim()}`),
+      ],
     });
   }
   return out;
@@ -438,7 +449,7 @@ export async function rollbackTransaction(args: RollbackTransactionArgs) {
 
 export async function tabStatus(args: TabStatusArgs) {
   const s = sessions.get(args.tabId);
-  return s ? { open: true, txOpen: true, pending: s.pending, aborted: false, queryCount: s.queryCount } : null;
+  return s ? { open: true, txOpen: true, pending: s.pending, aborted: false, queryCount: s.queryCount, queries: s.queries } : null;
 }
 
 export async function closeTabSession(args: CloseTabSessionArgs) {

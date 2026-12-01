@@ -227,11 +227,10 @@ async fn status_counts_successful_grid_edits() {
         .await
         .expect("save one grid edit in the tab");
     assert!(out.failed.is_none(), "{out:?}");
-    assert_eq!(
-        status(&c, &tab).await.unwrap().query_count,
-        1,
-        "the applied grid edit did not count"
-    );
+    let st = status(&c, &tab).await.unwrap();
+    assert_eq!(st.query_count, 1, "the applied grid edit did not count");
+    assert_eq!(st.queries.len(), 1, "the applied grid edit query is missing");
+    assert!(st.queries[0].contains("UPDATE"), "not the grid edit query: {}", st.queries[0]);
 
     rollback(&c, &tab).await.unwrap();
     run_other(&c, &format!("DROP TABLE {t}")).await;
@@ -300,7 +299,9 @@ async fn status_counts_completed_queries_inside_transaction() {
             assert_eq!(s.query_count, 0, "{l}: the transaction boundary counted");
 
             run_tab_ok(c, &format!("INSERT INTO {t} VALUES (1, 10)"), "tab").await;
-            assert_eq!(status(c, "tab").await.unwrap().query_count, 1, "{l}: first write");
+            let first = status(c, "tab").await.unwrap();
+            assert_eq!(first.query_count, 1, "{l}: first write");
+            assert_eq!(first.queries, [format!("INSERT INTO {t} VALUES (1, 10)")], "{l}: first write text");
             run_tab_ok(c, &format!("SELECT count(*) AS n FROM {t}"), "tab").await;
             assert_eq!(status(c, "tab").await.unwrap().query_count, 2, "{l}: read inside the transaction");
             run_tab_ok(

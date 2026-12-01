@@ -82,7 +82,7 @@ test('notices with actions do not merge their actions away', async ({ page }) =>
 test('the transaction indicator counts completed editor queries', async ({ page }) => {
   const editor = page.locator('.cm-content');
   const run = page.getByRole('button', { name: 'Run', exact: true });
-  const status = page.getByRole('status').filter({ hasText: /quer(?:y|ies)/ });
+  const status = page.locator('button[title^="Show the"]');
 
   await editor.fill('BEGIN;');
   await run.click();
@@ -96,6 +96,14 @@ test('the transaction indicator counts completed editor queries', async ({ page 
   await run.click();
   await expect(status).toContainText('2 queries');
 
+  await status.click();
+  const transactionQueries = page.getByRole('dialog', { name: 'Queries in the open transaction' });
+  await expect(transactionQueries).toContainText('INSERT INTO customers (id) VALUES (999)');
+  await expect(transactionQueries).toContainText('SELECT * FROM customers');
+  await expect(transactionQueries.locator('li')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(transactionQueries).toBeHidden();
+
   await editor.fill('COMMIT;');
   await run.click();
   await expect(status).toBeHidden();
@@ -105,7 +113,7 @@ test('the crowded production toolbar keeps connection and database targets reada
   await page.setViewportSize({ width: 1568, height: 800 });
   await page.locator('.cm-content').fill('BEGIN;');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: /quer(?:y|ies)/ })).toBeVisible();
+  await expect(page.locator('button[title^="Show the"]')).toBeVisible();
 
   const connection = page.locator('button[title^="Connection:"]');
   const database = page.locator('button[title^="Database:"]');

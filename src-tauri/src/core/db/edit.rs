@@ -940,32 +940,42 @@ async fn run_operations(
     engine: SqlEngine,
     operations: &[EditOperation],
     cancelled: Option<&CancellationToken>,
-) -> Result<Option<EditFailure>, AppError> {
+) -> Result<(Option<EditFailure>, Vec<String>), AppError> {
+    let mut statements = Vec::new();
     for (index, op) in operations.iter().enumerate() {
         if is_cancelled(cancelled) {
             return Err(save_cancelled());
         }
         let result = match operation_sql(target, engine, op) {
-            Ok((sql, binds)) => execute(c, &sql, &binds).await,
-            Err(message) => return Ok(Some(EditFailure { index, message })),
+            Ok((sql, binds)) => match execute(c, &sql, &binds).await {
+                ok @ Ok(_) => {
+                    statements.push(sql);
+                    ok
+                }
+                err => err,
+            },
+            Err(message) => return Ok((Some(EditFailure { index, message }), statements)),
         };
         match result {
             Ok(0) if matches!(op.kind, EditKind::Update | EditKind::Delete) => {
-                return Ok(Some(EditFailure {
-                    index,
-                    message: "The row no longer exists or its primary key changed".into(),
-                }));
+                return Ok((
+                    Some(EditFailure {
+                        index,
+                        message: "The row no longer exists or its primary key changed".into(),
+                    }),
+                    statements,
+                ));
             }
             Ok(_) => {}
             // A statement the server killed fails here; the flag says it was the cancel.
             Err(_) if is_cancelled(cancelled) => return Err(save_cancelled()),
-            Err(message) => return Ok(Some(EditFailure { index, message })),
+            Err(message) => return Ok((Some(EditFailure { index, message }), statements)),
         }
     }
     if is_cancelled(cancelled) {
         return Err(save_cancelled());
     }
-    Ok(None)
+    Ok((None, statements))
 }
 
 /// Runs the batch in its own transaction and rolls it back on a failure or cancel.
@@ -987,14 +997,14 @@ async fn run_autocommit(
             rollback(c).await;
             Err(e)
         }
-        Ok(Some(failed)) => {
+        Ok((Some(failed), _)) => {
             c.end_tx(false).await?;
             Ok(Some(ApplyEditsResult {
                 failed: Some(failed),
                 partial: false,
             }))
         }
-        Ok(None) => Ok(None),
+        Ok((None, _)) => Ok(None),
     }
 }
 
@@ -1089,7 +1099,7 @@ async fn apply_in_session(
                 let _ = s.conn.control(&savepoint_sql("RELEASE")).await;
                 Err(e)
             }
-            Ok(Some(failed)) => {
+            Ok((Some(failed), _)) => {
                 rollback_to_savepoint(&mut s.conn).await?;
                 s.conn.control(&savepoint_sql("RELEASE")).await?;
                 Ok(ApplyEditsResult {
@@ -1097,12 +1107,13 @@ async fn apply_in_session(
                     partial: false,
                 })
             }
-            Ok(None) => {
+            Ok((None, statements)) => {
                 s.conn.control(&savepoint_sql("RELEASE")).await?;
                 s.dirty = true;
                 s.query_count = s
                     .query_count
-                    .saturating_add(u32::try_from(operations.len()).unwrap_or(u32::MAX));
+                    .saturating_add(u32::try_from(statements.len()).unwrap_or(u32::MAX));
+                s.queries.extend(statements);
                 Ok(ApplyEditsResult {
                     failed: None,
                     partial: false,

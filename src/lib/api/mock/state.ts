@@ -9,6 +9,7 @@ export interface MockSession {
   connId: string;
   pending: boolean;
   queryCount: number;
+  queries: string[];
 }
 
 /** Tab id → transaction session: only writable Production connections open one. */
