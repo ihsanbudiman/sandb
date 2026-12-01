@@ -468,6 +468,17 @@ struct BoundValue<'a> {
     data_type: &'a str,
 }
 
+/// The user-facing form of one applied edit: the parameterized SQL plus the values that
+/// distinguish it from another row's identical statement.
+fn statement_display(sql: &str, binds: &[BoundValue<'_>]) -> String {
+    if binds.is_empty() {
+        return sql.into();
+    }
+    let values: Vec<&CellValue> = binds.iter().map(|b| b.value).collect();
+    let json = serde_json::to_string(&values).unwrap_or_else(|_| "[]".into());
+    format!("{sql}\n-- bind values in order: {json}")
+}
+
 /// The grid shows geometry as plain WKT, which has SRID 0. A value without an SRID gets the
 /// column's SRID: the typmod's (`geometry(Point,4326)`), else on update the row's old one.
 /// A value with its own SRID (EWKT) is left as it is.
@@ -947,13 +958,13 @@ async fn run_operations(
             return Err(save_cancelled());
         }
         let result = match operation_sql(target, engine, op) {
-            Ok((sql, binds)) => match execute(c, &sql, &binds).await {
-                ok @ Ok(_) => {
-                    statements.push(sql);
-                    ok
+            Ok((sql, binds)) => {
+                let result = execute(c, &sql, &binds).await;
+                if result.is_ok() {
+                    statements.push(statement_display(&sql, &binds));
                 }
-                err => err,
-            },
+                result
+            }
             Err(message) => return Ok((Some(EditFailure { index, message }), statements)),
         };
         match result {

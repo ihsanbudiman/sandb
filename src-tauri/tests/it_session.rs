@@ -231,6 +231,11 @@ async fn status_counts_successful_grid_edits() {
     assert_eq!(st.query_count, 1, "the applied grid edit did not count");
     assert_eq!(st.queries.len(), 1, "the applied grid edit query is missing");
     assert!(st.queries[0].contains("UPDATE"), "not the grid edit query: {}", st.queries[0]);
+    assert!(
+        st.queries[0].contains("-- bind values in order: [\"b\",1]"),
+        "the grid edit misses its row values: {}",
+        st.queries[0]
+    );
 
     rollback(&c, &tab).await.unwrap();
     run_other(&c, &format!("DROP TABLE {t}")).await;
