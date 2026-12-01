@@ -103,6 +103,7 @@ test('the transaction indicator counts completed editor queries', async ({ page 
   await expect(transactionQueries.locator('li')).toHaveCount(2);
   await page.keyboard.press('Escape');
   await expect(transactionQueries).toBeHidden();
+  await expect(status).toBeFocused();
 
   await editor.fill('COMMIT;');
   await run.click();

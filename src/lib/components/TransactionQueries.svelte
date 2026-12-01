@@ -8,11 +8,16 @@
 
   onMount(() => panel.focus());
 
+  function close() {
+    if (anchor instanceof HTMLElement) anchor.focus({ preventScroll: true });
+    onclose();
+  }
+
   function key(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    onclose();
+    close();
   }
 </script>
 
@@ -30,7 +35,7 @@
       <div class="text-sm font-medium text-ink">Transaction queries</div>
       <div class="text-xs text-muted">Successful statements in the open transaction, oldest first.</div>
     </div>
-    <button class="btn btn-ghost size-6 p-0" title="Close" aria-label="Close transaction queries" onclick={onclose}><X size={13} /></button>
+    <button class="btn btn-ghost size-6 p-0" title="Close" aria-label="Close transaction queries" onclick={close}><X size={13} /></button>
   </div>
   {#if queries.length}
     <ol class="max-h-80 overflow-auto py-1">
