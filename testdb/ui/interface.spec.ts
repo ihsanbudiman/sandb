@@ -79,6 +79,57 @@ test('notices with actions do not merge their actions away', async ({ page }) =>
   await expect(page.getByText('Undoable notice', { exact: true })).toHaveCount(2);
 });
 
+test('the transaction indicator counts completed editor queries', async ({ page }) => {
+  const editor = page.locator('.cm-content');
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  const status = page.getByRole('status').filter({ hasText: /quer(?:y|ies)/ });
+
+  await editor.fill('BEGIN;');
+  await run.click();
+  await expect(status).toContainText('0 queries');
+
+  await editor.fill('INSERT INTO customers (id) VALUES (999);');
+  await run.click();
+  await expect(status).toContainText('1 query');
+
+  await editor.fill('SELECT * FROM customers;');
+  await run.click();
+  await expect(status).toContainText('2 queries');
+
+  await editor.fill('COMMIT;');
+  await run.click();
+  await expect(status).toBeHidden();
+});
+
+test('the crowded production toolbar keeps connection and database targets readable', async ({ page }) => {
+  await page.setViewportSize({ width: 1568, height: 800 });
+  await page.locator('.cm-content').fill('BEGIN;');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /quer(?:y|ies)/ })).toBeVisible();
+
+  const connection = page.locator('button[title^="Connection:"]');
+  const database = page.locator('button[title^="Database:"]');
+  await expect(connection).toContainText('prod-analytics');
+  await expect(database).toContainText('analytics_prod');
+
+  const measured = await page.evaluate(() => {
+    const connection = document.querySelector('button[title^="Connection:"]')!;
+    const database = document.querySelector('button[title^="Database:"]')!;
+    const connectionName = [...connection.querySelectorAll('span')].find((s) => s.className.includes('font-medium'))!;
+    const databaseName = database.querySelector('span.truncate')!;
+    const toolbar = connection.closest('.\\@container')!;
+    const rows = new Set([...toolbar.children].map((child) => child.getBoundingClientRect().y));
+    return {
+      rowCount: rows.size,
+      connectionName: { client: connectionName.clientWidth, scroll: connectionName.scrollWidth },
+      databaseName: { client: databaseName.clientWidth, scroll: databaseName.scrollWidth },
+    };
+  });
+  expect(measured.rowCount).toBe(1);
+  expect(measured.connectionName.client).toBeGreaterThanOrEqual(measured.connectionName.scroll - 1);
+  expect(measured.databaseName.client).toBeGreaterThanOrEqual(measured.databaseName.scroll - 1);
+});
+
 for (const dark of [false, true]) {
   test(`results remain readable and resizable in a short ${dark ? 'dark' : 'light'} window`, async ({ page }) => {
     if (dark) await page.getByTitle('Toggle theme', { exact: true }).click();

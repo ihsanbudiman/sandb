@@ -29,6 +29,8 @@ pub struct TabSession {
     pub dirty: bool,
     /// PG only: a statement failed inside the transaction, which is now aborted (25P02).
     pub aborted: bool,
+    /// User statements that completed inside the open transaction (BEGIN/COMMIT themselves excluded).
+    pub query_count: u32,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -40,6 +42,8 @@ pub struct TabStatus {
     pub pending: bool,
     /// PG: the transaction aborted; only ROLLBACK helps.
     pub aborted: bool,
+    /// User statements that completed inside the open transaction (BEGIN/COMMIT themselves excluded).
+    pub query_count: u32,
 }
 
 enum Slot {
@@ -336,6 +340,7 @@ async fn open(ctx: &Ctx<'_>, conn: &Connection, database: &str) -> Result<TabSes
         user_started: false,
         dirty: false,
         aborted: false,
+        query_count: 0,
     })
 }
 
@@ -350,6 +355,7 @@ pub async fn begin_if_needed(s: &mut TabSession) -> Result<(), AppError> {
     s.user_started = false;
     s.dirty = false;
     s.aborted = false;
+    s.query_count = 0;
     Ok(())
 }
 
@@ -362,6 +368,9 @@ pub async fn refresh(s: &mut TabSession) {
         s.tx_open = tx.open;
         s.user_started &= tx.open;
         s.aborted = tx.aborted;
+        if !tx.open {
+            s.query_count = 0;
+        }
     }
 }
 
@@ -384,6 +393,7 @@ async fn end_if_clean(s: &mut TabSession) {
         s.tx_open = false;
         s.dirty = false;
         s.aborted = false;
+        s.query_count = 0;
     }
 }
 
@@ -462,6 +472,7 @@ pub async fn status(
         tx_open: true,
         pending: pending(&mut s).await,
         aborted: s.aborted,
+        query_count: s.query_count,
     };
     registry.put(tab_id, s).await;
     Ok(Some(out))

@@ -5,8 +5,14 @@ import { seedConnections } from './data';
 
 let list: Connection[] = seedConnections.map((c) => ({ ...c }));
 
-/** Tab id → connection id: only writable Production connections open a session. */
-export const sessions = new Map<string, string>();
+export interface MockSession {
+  connId: string;
+  pending: boolean;
+  queryCount: number;
+}
+
+/** Tab id → transaction session: only writable Production connections open one. */
+export const sessions = new Map<string, MockSession>();
 
 export const all = () => list;
 
@@ -39,7 +45,7 @@ export function reorder(ids: string[]) {
 }
 
 export function dropSessionsOf(connId: string) {
-  for (const [tab, id] of sessions) if (id === connId) sessions.delete(tab);
+  for (const [tab, s] of sessions) if (s.connId === connId) sessions.delete(tab);
 }
 
 // The demo build keeps the AI settings in memory and never calls a model.

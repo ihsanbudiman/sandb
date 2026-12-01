@@ -1100,6 +1100,9 @@ async fn apply_in_session(
             Ok(None) => {
                 s.conn.control(&savepoint_sql("RELEASE")).await?;
                 s.dirty = true;
+                s.query_count = s
+                    .query_count
+                    .saturating_add(u32::try_from(operations.len()).unwrap_or(u32::MAX));
                 Ok(ApplyEditsResult {
                     failed: None,
                     partial: false,

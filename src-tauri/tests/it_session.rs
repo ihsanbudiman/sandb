@@ -209,6 +209,34 @@ async fn write_is_invisible_until_commit_and_rollback_discards() {
     }
 }
 
+/// A successful grid save is part of the transaction's user-visible work: each applied row
+/// operation counts as one statement, while the savepoint machinery does not.
+#[tokio::test]
+async fn status_counts_successful_grid_edits() {
+    let c = prod_ctx("pg16", Engine::Pg, common::pg16());
+    let t = common::scratch();
+    run_other(
+        &c,
+        &format!("CREATE TABLE {t} (id int PRIMARY KEY, v text)"),
+    )
+    .await;
+    run_other(&c, &format!("INSERT INTO {t} VALUES (1, 'a')")).await;
+
+    let tab = common::scratch();
+    let out = ops::apply_edits(&c.st, save(&c, &t, "b", None, Some(&tab)))
+        .await
+        .expect("save one grid edit in the tab");
+    assert!(out.failed.is_none(), "{out:?}");
+    assert_eq!(
+        status(&c, &tab).await.unwrap().query_count,
+        1,
+        "the applied grid edit did not count"
+    );
+
+    rollback(&c, &tab).await.unwrap();
+    run_other(&c, &format!("DROP TABLE {t}")).await;
+}
+
 /// Several runs reuse one session: the transaction opened on the first run is still the one
 /// the user commits after run 3+.
 #[tokio::test]
@@ -254,6 +282,53 @@ async fn session_survives_several_runs() {
             commit(c, "tab").await.unwrap();
             let other = run_other(c, &format!("SELECT count(*) AS n FROM {t}")).await;
             assert_eq!(cell(&other, 0, 0), json!(2), "{l}: not all runs committed");
+        })
+        .await;
+    }
+}
+
+/// The transaction status counts the editor statements that completed inside it; transaction
+/// boundaries and failed statements do not count, and a new transaction starts the count over.
+#[tokio::test]
+async fn status_counts_completed_queries_inside_transaction() {
+    for c in prod_all() {
+        let l = &c.label;
+        with_scratch(&c, async |c: &Ctx, t: &str| {
+            let begin = if c.conn.engine == Engine::Mysql { "START TRANSACTION" } else { "BEGIN" };
+            run_tab_ok(c, begin, "tab").await;
+            let s = status(c, "tab").await.unwrap();
+            assert_eq!(s.query_count, 0, "{l}: the transaction boundary counted");
+
+            run_tab_ok(c, &format!("INSERT INTO {t} VALUES (1, 10)"), "tab").await;
+            assert_eq!(status(c, "tab").await.unwrap().query_count, 1, "{l}: first write");
+            run_tab_ok(c, &format!("SELECT count(*) AS n FROM {t}"), "tab").await;
+            assert_eq!(status(c, "tab").await.unwrap().query_count, 2, "{l}: read inside the transaction");
+            run_tab_ok(
+                c,
+                &format!("INSERT INTO {t} VALUES (2, 20); SELECT count(*) AS n FROM {t}"),
+                "tab",
+            )
+            .await;
+            assert_eq!(status(c, "tab").await.unwrap().query_count, 4, "{l}: both statements of one run");
+
+            run_tab(c, &format!("INSERT INTO {t} VALUES (1, 30)"), "tab")
+                .await
+                .unwrap_err();
+            assert_eq!(
+                status(c, "tab").await.unwrap().query_count,
+                4,
+                "{l}: the failed statement counted"
+            );
+
+            rollback(c, "tab").await.unwrap();
+            run_tab_ok(c, &format!("INSERT INTO {t} VALUES (3, 30)"), "tab").await;
+            assert_eq!(
+                status(c, "tab").await.unwrap().query_count,
+                1,
+                "{l}: the next transaction did not start over"
+            );
+            commit(c, "tab").await.unwrap();
+            assert_eq!(status(c, "tab").await, None, "{l}: session kept after commit");
         })
         .await;
     }
