@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronDown, ChevronRight, Copy, LoaderCircle, Pencil, Trash2 } from '@lucide/svelte';
-  import { copyValue, ejsonText, ejsonWrapper } from '../results';
+  import { copyValue, ejsonText, ejsonWrapper, isCutOff } from '../results';
 
   /** The page's documents as relaxed Extended JSON, one entry each; `more`/`onloadmore` are the run's Load more. `name` labels a lone value shown instead of documents. */
   let {
@@ -47,7 +47,7 @@
   // The first document starts open like a Compass sample. Other documents show a scalar preview
   // collapsed; rendering every top-level field of a 200-document page costs hundreds of milliseconds.
   const isOpen = (path: string) => open[path] ?? path === '0';
-  const toggle = (path: string) => (open[path] = !open[path]);
+  const toggle = (path: string) => (open[path] = !isOpen(path));
 
   // Arrays, plain objects and documents have children; EJSON wrappers and scalars are leaves.
   const isBranch = (v: unknown) =>
@@ -57,8 +57,8 @@
   /** Children of an open branch, built only while it is open. */
   const kidsOf = (v: unknown, path: string): { path: string; label: string; value: unknown }[] =>
     Array.isArray(v)
-      ? v.map((x, i) => ({ path: `${path}.${i}`, label: String(i), value: x }))
-      : Object.entries(v as Record<string, unknown>).map(([k, x]) => ({ path: `${path}.${k}`, label: k, value: x }));
+      ? v.map((x, i) => ({ path: `${path}.${encodeURIComponent(String(i))}`, label: String(i), value: x }))
+      : Object.entries(v as Record<string, unknown>).map(([k, x]) => ({ path: `${path}.${encodeURIComponent(k)}`, label: k, value: x }));
 
   /** Preview of a collapsed document: its _id in mongosh style, cut short. */
   const idOf = (doc: unknown) => {
@@ -68,8 +68,23 @@
   };
 
   const copyNode = (v: unknown) => navigator.clipboard?.writeText(copyValue(v)).catch(() => {});
-  const fieldPath = (path: string) => path.split('.').slice(1).join('.');
-  const docIndex = (path: string) => Number(path.split('.')[0]);
+  // Path segments are URI-encoded so a literal dot inside a Mongo key stays distinct from a nested path separator.
+  const pathParts = (path: string) => path.split('.').map(decodeURIComponent);
+  const fieldParts = (path: string) => pathParts(path).slice(1);
+  const fieldPath = (path: string) => fieldParts(path).join('.');
+  const docIndex = (path: string) => Number(pathParts(path)[0]);
+  const dottedField = (path: string) => fieldParts(path).some((part) => part.includes('.'));
+  const hasCutOff = (v: unknown): boolean => {
+    if (typeof v === 'string') return isCutOff(v);
+    if (Array.isArray(v)) return v.some(hasCutOff);
+    return v !== null && typeof v === 'object' && Object.values(v).some(hasCutOff);
+  };
+  const copyAt = (path: string, value: unknown, doc: boolean) => {
+    if (doc && oncopydocument) return oncopydocument(docIndex(path));
+    if (!dottedField(path) && oncopyvalue) return oncopyvalue(docIndex(path), fieldPath(path));
+    copyNode(value);
+  };
+  const uncopyable = (path: string, value: unknown, doc: boolean) => !doc && dottedField(path) && hasCutOff(value);
 
   const NUMERIC = new Set(['$numberLong', '$numberDecimal', '$numberInt', '$numberDouble']);
   /** Syntax color of a value, in the editor's palette. For a wrapper (`ObjectId("…")`) it is the color of its argument. */
@@ -165,8 +180,9 @@
     {/if}
     {#if editable && onedit && depth > 0 && !isBranch(value)}
       <button
-        class="focus-ring shrink-0 rounded p-0.5 text-faint opacity-0 group-hover/n:opacity-100 focus-visible:opacity-100 hover:bg-active hover:text-ink"
-        title={`Edit ${label}`}
+        class="focus-ring shrink-0 rounded p-0.5 text-faint opacity-0 group-hover/n:opacity-100 focus-visible:opacity-100 hover:bg-active hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-faint"
+        disabled={dottedField(path)}
+        title={dottedField(path) ? 'Editing field names containing dots is not supported' : `Edit ${label}`}
         aria-label={`Edit ${label}`}
         onclick={() => onedit(docIndex(path), fieldPath(path))}
       ><Pencil size={12} /></button>
@@ -180,10 +196,11 @@
       ><Trash2 size={12} /></button>
     {/if}
     <button
-      class="focus-ring shrink-0 rounded p-0.5 text-faint opacity-0 group-hover/n:opacity-100 focus-visible:opacity-100 hover:bg-active hover:text-ink"
-      title={doc ? 'Copy document' : 'Copy value'}
+      class="focus-ring shrink-0 rounded p-0.5 text-faint opacity-0 group-hover/n:opacity-100 focus-visible:opacity-100 hover:bg-active hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-faint"
+      disabled={uncopyable(path, value, doc)}
+      title={uncopyable(path, value, doc) ? 'Copying truncated values inside dotted field names is not supported' : doc ? 'Copy document' : 'Copy value'}
       aria-label={doc ? 'Copy document' : `Copy value of ${label}`}
-      onclick={() => doc && oncopydocument ? oncopydocument(docIndex(path)) : oncopyvalue ? oncopyvalue(docIndex(path), fieldPath(path)) : copyNode(value)}
+      onclick={() => copyAt(path, value, doc)}
     ><Copy size={12} /></button>
   </div>
   {#if isOpen(path) && isBranch(value)}
