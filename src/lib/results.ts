@@ -113,7 +113,8 @@ export const cellText = (v: Cell): string => (v == null ? '' : typeof v === 'obj
 export function csvCell(v: Cell): string {
   const text = cellText(v);
   // Spreadsheet imports treat leading formula text in a text cell or header as executable.
-  const s = typeof v === 'string' && /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
+  const numeric = typeof v === 'string' && /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text.trim());
+  const s = typeof v === 'string' && !numeric && /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
