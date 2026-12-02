@@ -41,6 +41,7 @@ fn req(conn_id: &str, text: &str) -> RunRequest {
         tab_id: None,
         sort: None,
         document_view: None,
+        full_documents: None,
     }
 }
 
@@ -108,6 +109,14 @@ async fn document_view_skips_flattening_and_caps_long_strings() {
     let text = s.documents.as_ref().unwrap()[0]["part1"].as_str().unwrap();
     assert!(text.ends_with('…'));
     assert!(text.len() < 4_100, "{}", text.len());
+
+    let mut full = req(&id, "db.big_docs.find({})");
+    full.document_view = Some(true);
+    full.full_documents = Some(true);
+    let full = run(&st, full).await;
+    let fs = &full.statements[0];
+    assert!(fs.columns.is_empty() && fs.rows.is_empty());
+    assert!(!fs.documents.as_ref().unwrap()[0]["part1"].as_str().unwrap().ends_with('…'));
 }
 
 #[tokio::test]

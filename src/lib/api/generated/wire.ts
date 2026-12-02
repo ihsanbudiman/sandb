@@ -531,7 +531,12 @@ sort?: RunSort | null,
  * MongoDB editor results are document-first: skip the flattened table cells and send capped
  * document previews. AI, exports and older callers keep the flattened shape.
  */
-documentView?: boolean, };
+documentView?: boolean, 
+/**
+ * With `document_view`, return full field values instead of capped display previews. Used only
+ * when the UI needs the exact document for copying; normal editor pages omit it.
+ */
+fullDocuments?: boolean, };
 
 export type RunScheduledReadArgs = { connId: string, database: string | null, sql: string, maxRows: number, };
 

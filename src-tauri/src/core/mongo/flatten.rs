@@ -147,15 +147,16 @@ fn visit(doc: &Document, prefix: &str, depth: usize, f: &mut impl FnMut(&str, &B
 /// type-preserving exceptions (`int64` always keeps `$numberLong`, and doubles keep
 /// `$numberDouble`), and long strings are capped like grid cells. Copying a result with a capped
 /// string reruns the read for the full documents.
-pub fn display_value(v: Bson) -> Value {
+pub fn display_value(v: Bson, capped: bool) -> Value {
     match v {
         Bson::Document(d) => {
-            Value::Object(d.into_iter().map(|(k, v)| (k, display_value(v))).collect())
+            Value::Object(d.into_iter().map(|(k, v)| (k, display_value(v, capped))).collect())
         }
-        Bson::Array(a) => Value::Array(a.into_iter().map(display_value).collect()),
-        Bson::String(s) => {
+        Bson::Array(a) => Value::Array(a.into_iter().map(|v| display_value(v, capped)).collect()),
+        Bson::String(s) if capped => {
             crate::core::cell::text_capped(&s, Some(crate::core::cell::PREVIEW_BYTES))
         }
+        Bson::String(s) => Value::String(s),
         Bson::Int64(i) => json!({ "$numberLong": i.to_string() }),
         Bson::Double(d) => json!({ "$numberDouble": double_text(d) }),
         other => other.into_relaxed_extjson(),
@@ -182,8 +183,8 @@ pub struct Documents {
 }
 
 impl Documents {
-    pub fn push(&mut self, doc: Document) {
-        self.documents.push(display_value(Bson::Document(doc)));
+    pub fn push(&mut self, doc: Document, capped: bool) {
+        self.documents.push(display_value(Bson::Document(doc), capped));
     }
 
     pub fn len(&self) -> usize {
@@ -326,17 +327,22 @@ mod tests {
     #[test]
     fn document_display_caps_strings_and_preserves_numeric_types() {
         let long = "x".repeat(crate::core::cell::PREVIEW_BYTES + 30);
-        let v = display_value(Bson::Document(doc! {
-            "i32": 3i32,
-            "i64": 3i64,
-            "double": 3.0f64,
-            "long": long,
-        }));
+        let v = display_value(
+            Bson::Document(doc! {
+                "i32": 3i32,
+                "i64": 3i64,
+                "double": 3.0f64,
+                "long": long.clone(),
+            }),
+            true,
+        );
         assert_eq!(v["i32"], json!(3));
         assert_eq!(v["i64"], json!({ "$numberLong": "3" }));
         assert_eq!(v["double"], json!({ "$numberDouble": "3" }));
         let text = v["long"].as_str().unwrap();
         assert!(text.ends_with('…'));
         assert!(text.len() <= crate::core::cell::PREVIEW_BYTES + 3);
+        let full = display_value(Bson::String(long), false);
+        assert!(!full.as_str().unwrap().ends_with('…'));
     }
 }

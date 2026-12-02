@@ -954,11 +954,37 @@
     if (!docs.some(hasCutOff) || !current.sql || !current.isRead) return docs;
     const cached = fullDocumentCache.get(current);
     if (cached) return cached;
-    const loading = api.runQuery({ request: { connId: conn.id, database: current.database, sql: current.sql, queryId: crypto.randomUUID(), limit: current.limit, documentView: false } })
+    const loading = api.runQuery({ request: { connId: conn.id, database: current.database, sql: current.sql, queryId: crypto.randomUUID(), limit: current.limit, documentView: true, fullDocuments: true } })
       .then((again) => again.statements.at(-1)?.documents ?? docs)
       .catch(() => null);
     fullDocumentCache.set(current, loading);
     return loading;
+  }
+
+  const documentIdKey = (doc: unknown) => {
+    const id = doc !== null && typeof doc === 'object' && !Array.isArray(doc) ? (doc as Record<string, unknown>)._id : undefined;
+    return id === undefined ? undefined : JSON.stringify(id);
+  };
+
+  /** A re-run copy aligned to the displayed documents by `_id`; a nondeterministic read fails rather than copying the wrong document. */
+  function copyAlignedDocuments(current: QueryResult, docs: unknown[]): unknown[] | null {
+    const original = current.documents ?? [];
+    if (docs === original) return docs;
+    const byId = new Map<string, number[]>();
+    docs.forEach((doc, i) => {
+      const key = documentIdKey(doc);
+      if (key !== undefined) byId.set(key, [...(byId.get(key) ?? []), i]);
+    });
+    const used = new Set<number>();
+    const out: unknown[] = [];
+    for (const doc of original) {
+      const key = documentIdKey(doc);
+      const matches = key === undefined ? [] : (byId.get(key) ?? []).filter((i) => !used.has(i));
+      if (matches.length !== 1) return null;
+      used.add(matches[0]);
+      out.push(docs[matches[0]]);
+    }
+    return out;
   }
 
   async function copyDocuments() {
@@ -967,11 +993,11 @@
     // Display documents cap long strings. A copy must be the real document, so rerun the read once
     // without document-view capping when a cap is present.
     const docs = await fullDocuments(current);
-    if (!docs) return flashCopy(false, 'Could not load full documents');
+    const aligned = docs && copyAlignedDocuments(current, docs);
+    if (!aligned) return flashCopy(false, 'Could not match the full documents to this result');
     // Documents keep their Extended JSON wrappers so types such as ObjectId and decimal survive a paste into MongoDB tooling.
-    copyText(JSON.stringify(docs, null, 2), `Copied ${rowCountText(docs.length)}`);
+    copyText(JSON.stringify(aligned, null, 2), `Copied ${rowCountText(aligned.length)}`);
   }
-
 
   function documentPathValue(doc: unknown, path: string): unknown {
     let v = doc;
@@ -986,16 +1012,18 @@
     const current = result;
     if (!current) return;
     const docs = await fullDocuments(current);
-    if (!docs) return flashCopy(false, 'Could not load full value');
-    copyText(copyValue(documentPathValue(docs[idx], path)), 'Copied value');
+    const aligned = docs && copyAlignedDocuments(current, docs);
+    if (!aligned) return flashCopy(false, 'Could not match the full document to this result');
+    copyText(copyValue(documentPathValue(aligned[idx], path)), 'Copied value');
   }
 
   async function copyDocument(idx: number) {
     const current = result;
     if (!current) return;
     const docs = await fullDocuments(current);
-    if (!docs) return flashCopy(false, 'Could not load full document');
-    copyText(copyValue(docs[idx]), 'Copied document');
+    const aligned = docs && copyAlignedDocuments(current, docs);
+    if (!aligned) return flashCopy(false, 'Could not match the full document to this result');
+    copyText(copyValue(aligned[idx]), 'Copied document');
   }
 
   function copyTable(headers = false) {

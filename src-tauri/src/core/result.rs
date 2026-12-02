@@ -66,6 +66,11 @@ pub struct RunRequest {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub document_view: Option<bool>,
+    /// With `document_view`, return full field values instead of capped display previews. Used only
+    /// when the UI needs the exact document for copying; normal editor pages omit it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub full_documents: Option<bool>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]

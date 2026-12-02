@@ -202,7 +202,8 @@ async fn statement(
     .await?;
     let guard_is_read = guard::kind(&s.command) == Kind::Read;
     if req.document_view == Some(true) {
-        let (documents, end) = document_page(&mut stream, limit).await?;
+        let (documents, end) =
+            document_page(&mut stream, limit, req.full_documents != Some(true)).await?;
         if end == PageEnd::Bytes {
             notices.push(format!(
                 "Stopped at the 16 MB page limit after {} documents. Use a projection or a smaller limit.",
@@ -393,6 +394,7 @@ pub(crate) async fn page(
 pub(crate) async fn document_page(
     stream: &mut ReadStream,
     limit: usize,
+    capped: bool,
 ) -> Result<(Documents, PageEnd), AppError> {
     let mut documents = Documents::default();
     let mut bytes = 0usize;
@@ -407,7 +409,7 @@ pub(crate) async fn document_page(
             break PageEnd::Bytes;
         }
         bytes += size;
-        documents.push(doc);
+        documents.push(doc, capped);
     };
     Ok((documents, end))
 }
