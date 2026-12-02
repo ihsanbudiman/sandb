@@ -4,6 +4,8 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+- Fixed: MongoDB document-card string editing opens the exact string without shell quotes, keeps whitespace exactly, and shows pending edits in the card before saving.
+
 ## [0.18.0] - 2026-12-02
 
 - New: the assistant draws diagrams. Ask for a flowchart, ER diagram, sequence diagram or state diagram, and the reply shows it as a picture in the chat. ER diagrams use the exact table and column names of the schema. Diagrams render locally with the open-source Pele renderer, and they are in the PDF export of the reply.

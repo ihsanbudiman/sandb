@@ -50,7 +50,8 @@ function documentTyped(v: unknown): TypedValue | undefined {
   if (v === null) return { type: 'null' };
   if (typeof v === 'string' && isCutOff(v)) return undefined;
   const wrapper = ejsonWrapper(v);
-  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || (wrapper && EJSON_WRAPPERS.has(wrapper[0]))) return { type: 'shell', value: ejsonText(v) };
+  if (typeof v === 'string') return { type: 'string', value: v };
+  if (typeof v === 'number' || typeof v === 'boolean' || (wrapper && EJSON_WRAPPERS.has(wrapper[0]))) return { type: 'shell', value: ejsonText(v) };
   return undefined;
 }
 

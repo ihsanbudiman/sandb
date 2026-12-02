@@ -15,7 +15,8 @@
     isdeleted,
     oncopydocument,
     oncopyvalue,
-  }: { documents: unknown[]; name?: string; more?: boolean; loading?: boolean; onloadmore?: () => void; editable?: boolean; onedit?: (index: number, path: string) => void; ondelete?: (index: number) => void; isdeleted?: (index: number) => boolean; oncopydocument?: (index: number) => void; oncopyvalue?: (index: number, path: string) => void } = $props();
+    pendingedit,
+  }: { documents: unknown[]; name?: string; more?: boolean; loading?: boolean; onloadmore?: () => void; editable?: boolean; onedit?: (index: number, path: string) => void; ondelete?: (index: number) => void; isdeleted?: (index: number) => boolean; oncopydocument?: (index: number) => void; oncopyvalue?: (index: number, path: string) => void; pendingedit?: (index: number, path: string) => string | undefined } = $props();
 
   // Open nodes by path (`0.address.city`): a path enters the map only when the user expands it, so a
   // collapsed subtree costs nothing — no child is built or rendered until then.
@@ -168,7 +169,10 @@
     {:else}
       <span class="w-5 shrink-0"></span>
       <span class="shrink-0 font-medium text-ink">{label}<span class="text-faint">:</span></span>
-      {#if typeof value === 'string' && value.length > 80}
+      {@const pending = depth > 0 ? pendingedit?.(docIndex(path), fieldPath(path)) : undefined}
+      {#if pending !== undefined}
+        <span class="ml-1.5 min-w-0 flex-1 break-all rounded bg-warn-soft px-1 -mx-1" title="Pending edit">{pending}</span>
+      {:else if typeof value === 'string' && value.length > 80}
         <button
           class="focus-ring tok-str ml-1.5 min-w-0 flex-1 cursor-pointer rounded text-left break-all whitespace-pre-wrap hover:underline"
           title={full[path] ? undefined : 'Show full value'}

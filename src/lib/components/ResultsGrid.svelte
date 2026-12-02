@@ -604,7 +604,7 @@
     editing = null;
   }
 
-  /** The value dialog with the cell's mongosh text; Apply stores it as `shell`. */
+  /** The value dialog with the cell's edit text. Plain strings stay plain; other values use mongosh text and apply as `shell`. */
   async function editJson(r: GridRow, c: string) {
     if (r.isNew) return editDocument(r);
     const bad = idProblem(r);
@@ -613,9 +613,10 @@
     const v = isChanged(r, c) ? (edits.changed[r.idx][c] as TypedValue) : await mongoLoad(r, c);
     if (!v || result !== current || isDeleted(r)) return;
     editing = null;
-    const text = await ask<string | null>(MongoValueDialog, { title: `Edit ${c}`, text: v.type === 'missing' ? '' : mongoLiteral(v), document: false });
+    const plain = v.type === 'string';
+    const text = await ask<string | null>(MongoValueDialog, { title: `Edit ${c}`, text: v.type === 'missing' ? '' : plain ? (v.value ?? '') : mongoLiteral(v), document: false, plain });
     if (text === null || result !== current) return;
-    writeMongo(r, c, { type: 'shell', value: text });
+    writeMongo(r, c, plain ? { type: 'string', value: text } : { type: 'shell', value: text });
   }
 
   /** Sets the field to null; the update needs its old value, so a cell the grid cannot hold exactly loads first. */
@@ -888,6 +889,13 @@
       clearGridTextSelection();
       next.focus();
     }
+  }
+
+
+  /** Pending Mongo edit text shown in the document tree before the save reloads the result. */
+  function pendingMongoText(idx: number, path: string): string | undefined {
+    const v = edits.changed[idx]?.[path] as TypedValue | undefined;
+    return v ? mongoLiteral(v) : undefined;
   }
 
   /** Full value of a Mongo cell, read from its document at the column path; undefined for a missing field. */
@@ -1182,6 +1190,7 @@
           isdeleted={(idx) => !!edits.deleted[idx]}
           oncopydocument={(idx) => void copyDocument(idx)}
           oncopyvalue={(idx, path) => void copyDocumentValue(idx, path)}
+          pendingedit={pendingMongoText}
         />
       {:else}
       <table bind:this={table} aria-rowcount={rows.length + 1} class="w-full border-separate border-spacing-0 font-mono text-sm {tableWidth === null && !columnWidths.length ? '' : 'table-fixed'}" style:width={tableWidth === null ? undefined : `${tableWidth}px`}>
