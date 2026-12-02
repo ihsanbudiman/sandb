@@ -4,6 +4,8 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-02
+
 - New: the assistant draws diagrams. Ask for a flowchart, ER diagram, sequence diagram or state diagram, and the reply shows it as a picture in the chat. ER diagrams use the exact table and column names of the schema. Diagrams render locally with the open-source Pele renderer, and they are in the PDF export of the reply.
 - Improved: MongoDB results are now Compass-style document cards instead of a flattened table. Large text previews are capped before they reach the UI, documents render in batches, and field editing, copying and deletes remain available in edit mode. In the live test data, large-document results are 254× smaller over the wire and answer about 24× faster.
 - Improved: a writable production SQL tab shows how many queries have completed inside its open transaction, and clicking the count lists those statements. `BEGIN`, `COMMIT` and `ROLLBACK` do not count.
