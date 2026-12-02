@@ -385,7 +385,7 @@ function mongoFindCall(part: string): FindCall | null {
 }
 
 /** Without `requested`, the last statement's own `.limit(n)` above the default sizes the run, like `result::limit`. */
-export function mongoRun(c: Connection, sql: string, requested: number | undefined, sort?: RunSort) {
+export function mongoRun(c: Connection, sql: string, requested: number | undefined, sort?: RunSort, documentView = false) {
   const parts = sql.split(';').map((p) => p.trim()).filter((p) => p.replace(/\/\/.*$/gm, '').trim());
   if (!parts.length) throw new ApiError({ code: 'invalid_input', message: 'Nothing to run' });
   const started = Date.now();
@@ -433,17 +433,21 @@ export function mongoRun(c: Connection, sql: string, requested: number | undefin
     docs = docs.slice(0, n);
     const cells = docs.map((d) => cols.map((col) => mongoCell(lookupPath(d, col))));
     const rows = cells.map((row) => row.map((x) => x.v));
-    return {
+    const base = {
       sql: part,
-      columns: cols.map((name) => ({ name, dataType: arrayCols.has(name) ? 'array' : fields.find((f) => mongoFlatColumn(f.name) === name)?.dataType ?? 'array' })),
-      rows,
-      rowCount: rows.length,
+      rowCount: docs.length,
       truncated: false,
       limit,
       isRead: true,
       sortable: true,
       elapsedMs: 1,
       documents: docs as unknown as JsonValue[],
+    };
+    if (documentView) return { ...base, columns: [], rows: [] };
+    return {
+      ...base,
+      columns: cols.map((name) => ({ name, dataType: arrayCols.has(name) ? 'array' : fields.find((f) => mongoFlatColumn(f.name) === name)?.dataType ?? 'array' })),
+      rows,
       cellTypes: cells.map((row) => row.map((x) => x.t)),
     };
   });

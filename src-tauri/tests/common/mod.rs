@@ -401,6 +401,8 @@ pub fn req(conn: &Connection, sql: &str) -> RunRequest {
         limit: None,
         tab_id: None,
         sort: None,
+        document_view: None,
+        full_documents: None,
     }
 }
 

@@ -1,4 +1,4 @@
-import { api, type Cell, type QueryResult, type TypedValue } from './api';
+import { api, type QueryResult, type TypedValue } from './api';
 import { MONGO_WRITABLE_TYPES } from './api/generated/constants';
 import type { Edits, Stmt } from './editModel';
 import type { Conn } from './connections.svelte';
@@ -30,20 +30,32 @@ export function mongoColumnType(r: QueryResult | null, column: string): string {
 
 export function mongoEditProblem(r: QueryResult | null, idx: number): string | null {
   if (!r || mongoId(r, idx)) return null;
-  const ci = r.columns.indexOf('_id');
-  return `This document's _id type (${(ci < 0 ? undefined : r.cellTypes?.[idx]?.[ci]) ?? 'missing'}) cannot be edited in the grid`;
+  return 'This document has no editable _id';
 }
 
-/** The typed value of a grid cell, or undefined when the cell does not hold the value exactly (documents, arrays, cut-off text, other BSON types). */
-function mongoTyped(cell: Cell, type: string): TypedValue | undefined {
-  if (type === 'null' || type === 'missing') return { type };
-  if (!MONGO_WRITABLE_TYPES.includes(type) || cell === null || typeof cell === 'object') return undefined;
-  if (type === 'string' && isCutOff(cell)) return undefined;
-  return { type, value: String(cell) };
+function pathValue(doc: unknown, path: string): unknown {
+  let v = doc;
+  for (const part of path.split('.')) {
+    if (v === null || typeof v !== 'object') return undefined;
+    v = Array.isArray(v) ? v[+part] : (v as Record<string, unknown>)[part];
+  }
+  return v;
+}
+
+const EJSON_WRAPPERS = new Set(['$oid', '$date', '$numberDecimal', '$numberLong', '$numberInt', '$numberDouble', '$binary', '$regularExpression', '$timestamp', '$minKey', '$maxKey']);
+
+/** A document value as its exact mongosh literal, or undefined when its preview is incomplete. */
+function documentTyped(v: unknown): TypedValue | undefined {
+  if (v === undefined) return { type: 'missing' };
+  if (v === null) return { type: 'null' };
+  if (typeof v === 'string' && isCutOff(v)) return undefined;
+  const wrapper = ejsonWrapper(v);
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || (wrapper && EJSON_WRAPPERS.has(wrapper[0]))) return { type: 'shell', value: ejsonText(v) };
+  return undefined;
 }
 
 export function mongoOriginal(r: QueryResult, i: number, col: string): TypedValue | undefined {
-  return r.loaded?.[i]?.[col] ?? mongoTyped(r.rows[i][col], r.cellTypes?.[i]?.[r.columns.indexOf(col)] ?? 'missing');
+  return r.loaded?.[i]?.[col] ?? documentTyped(pathValue(r.documents?.[i], col));
 }
 
 /**
@@ -51,9 +63,9 @@ export function mongoOriginal(r: QueryResult, i: number, col: string): TypedValu
  * the result, so a new result (re-run, load more) starts without it. A string comes back raw, any other value as
  * mongosh text; no value means the field is gone.
  */
-export async function loadMongoCell(r: QueryResult, conn: Conn, i: number, col: string, tabId?: string): Promise<TypedValue> {
+export async function loadMongoCell(r: QueryResult, conn: Conn, i: number, col: string, tabId?: string, typeHint?: string): Promise<TypedValue> {
   const text = await api.cellValue({ request: { connId: conn.id, database: r.database ?? conn.database, sql: r.sql!, tabId, pk: { _id: mongoId(r, i)! }, column: col } });
-  const type = r.cellTypes?.[i]?.[r.columns.indexOf(col)];
+  const type = typeHint ?? r.cellTypes?.[i]?.[r.columns.indexOf(col)];
   const v: TypedValue = text === null ? { type: 'missing' } : type === 'string' ? { type, value: text } : { type: 'shell', value: text };
   r.loaded ??= {};
   r.loaded[i] = { ...r.loaded[i], [col]: v };
@@ -64,14 +76,8 @@ const mongoKey = (path: string) => (PLAIN_IDENT.test(path) ? path : JSON.stringi
 
 /** The `_id` of a result row as a typed value: a scalar, or binData as its `BinData(…)` literal from the raw document. Documents, arrays and other types have none, so the grid does not edit those rows. */
 export function mongoId(r: QueryResult, i: number): TypedValue | undefined {
-  const ci = r.columns.indexOf('_id');
-  const t = ci < 0 ? 'missing' : (r.cellTypes?.[i]?.[ci] ?? 'missing');
-  if (t === 'binData') {
-    // The grid cell holds a byte preview without the subtype; the document has both in full.
-    const id = (r.documents?.[i] as Record<string, unknown> | undefined)?._id;
-    return ejsonWrapper(id)?.[0] === '$binary' ? { type: 'shell', value: ejsonText(id) } : undefined;
-  }
-  return t === 'missing' ? undefined : mongoTyped(r.rows[i]._id, t);
+  const id = (r.documents?.[i] as Record<string, unknown> | undefined)?._id;
+  return documentTyped(id);
 }
 
 /** One mongosh command per document: deletes, then updates (with the old values in the filter), then inserts. */

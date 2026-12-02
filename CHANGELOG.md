@@ -5,6 +5,9 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 ## [Unreleased]
 
 - New: the assistant draws diagrams. Ask for a flowchart, ER diagram, sequence diagram or state diagram, and the reply shows it as a picture in the chat. ER diagrams use the exact table and column names of the schema. Diagrams render locally with the open-source Pele renderer, and they are in the PDF export of the reply.
+- Improved: MongoDB results are now Compass-style document cards instead of a flattened table. Large text previews are capped before they reach the UI, documents render in batches, and field editing, copying and deletes remain available in edit mode. In the live test data, large-document results are 254× smaller over the wire and answer about 24× faster.
+- Improved: a writable production SQL tab shows how many queries have completed inside its open transaction, and clicking the count lists those statements. `BEGIN`, `COMMIT` and `ROLLBACK` do not count.
+- Fixed: the query toolbar now measures the space it actually has. With the sidebar and assistant open, long connection and database names keep room instead of being squeezed by optional button labels.
 - Improved: copying from the results grid is easier to find. The grid footer has a **Copy** menu, row numbers and column headers have copy menus, cell text can be selected for the platform **Copy** action, and copies confirm quietly in the grid footer instead of opening a toast.
 - Improved: app notices are smaller, shorter and show at the top of the workspace, away from the grid actions. Repeating the same notice refreshes it instead of stacking copies.
 - Improved: the AI assistant has a warmer, more proactive system prompt. It explains progress in short sentences, answers in a more conversational voice, and ends with a concrete next step when one is useful.

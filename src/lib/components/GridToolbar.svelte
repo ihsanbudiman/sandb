@@ -73,12 +73,6 @@
         <span class="flex items-center gap-1.5 px-1 text-xs text-faint" role="status"><LoaderCircle size={13} class="motion-safe:animate-spin" /> <span class="sr-only @[36rem]:not-sr-only">Loading more…</span></span>
       {/if}
     {/if}
-    {#if Array.isArray(result.documents)}
-      <div class="seg ml-1 shrink-0" role="tablist" aria-label="Result view">
-        <button class="seg-item {view === 'columns' ? 'seg-on' : ''}" role="tab" aria-selected={view === 'columns'} onclick={() => onview('columns')}>Columns</button>
-        <button class="seg-item {view === 'json' ? 'seg-on' : ''}" role="tab" aria-selected={view === 'json'} onclick={() => onview('json')}>JSON</button>
-      </div>
-    {/if}
     {#if copyMsg}
       <span class="shrink-0 px-1 text-xs {copyMsg.ok ? 'text-ok' : 'text-danger'}" role={copyMsg.ok ? 'status' : 'alert'}>{copyMsg.text}</span>
     {/if}

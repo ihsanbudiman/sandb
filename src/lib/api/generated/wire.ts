@@ -526,7 +526,17 @@ tabId?: string | null,
 /**
  * Server-side ordering for one read result. The original SQL remains the result's source.
  */
-sort?: RunSort | null, };
+sort?: RunSort | null, 
+/**
+ * MongoDB editor results are document-first: skip the flattened table cells and send capped
+ * document previews. AI, exports and older callers keep the flattened shape.
+ */
+documentView?: boolean, 
+/**
+ * With `document_view`, return full field values instead of capped display previews. Used only
+ * when the UI needs the exact document for copying; normal editor pages omit it.
+ */
+fullDocuments?: boolean, };
 
 export type RunScheduledReadArgs = { connId: string, database: string | null, sql: string, maxRows: number, };
 
@@ -617,7 +627,15 @@ export type TabStatus = { open: boolean, txOpen: boolean, pending: boolean,
 /**
  * PG: the transaction aborted; only ROLLBACK helps.
  */
-aborted: boolean, };
+aborted: boolean, 
+/**
+ * User statements that completed inside the open transaction (BEGIN/COMMIT themselves excluded).
+ */
+queryCount: number, 
+/**
+ * The successful statements behind `query_count`, in the order they completed.
+ */
+queries: Array<string>, };
 
 export type TabStatusArgs = { tabId: string, };
 

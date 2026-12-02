@@ -122,7 +122,7 @@ async function execute(
   let all: QueryResult[] | undefined;
   let activeIndex = 0;
   try {
-    const queryRun = await api.runQuery({ request: { connId: c.id, database: dbName, sql, queryId: id, limit, tabId: t.id, sort } });
+    const queryRun = await api.runQuery({ request: { connId: c.id, database: dbName, sql, queryId: id, limit, tabId: t.id, sort, documentView: c.engine === 'mongo' } });
     if (opts.again) {
       r = toResult(queryRun, dbName);
     } else {

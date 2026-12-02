@@ -360,6 +360,7 @@ async fn run_in_session(
                     s.dirty = true;
                 }
             }
+            let count_query = boundary.is_none() && s.tx_open;
             match s
                 .conn
                 .run_one(sql, &execution_stmts[i], reads[i], limit, true)
@@ -370,6 +371,11 @@ async fn run_in_session(
                         s.user_started = matches!(b, Begin | End { chain: true });
                         s.tx_open = s.user_started;
                         s.dirty = false;
+                        s.query_count = 0;
+                        s.queries.clear();
+                    } else if count_query {
+                        s.query_count = s.query_count.saturating_add(1);
+                        s.queries.push(execution_stmts[i].clone());
                     }
                     results.extend(r);
                     done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
