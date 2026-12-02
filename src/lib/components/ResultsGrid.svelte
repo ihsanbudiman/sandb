@@ -613,7 +613,8 @@
     const v = isChanged(r, c) ? (edits.changed[r.idx][c] as TypedValue) : await mongoLoad(r, c);
     if (!v || result !== current || isDeleted(r)) return;
     editing = null;
-    const plain = v.type === 'string';
+    // Textareas normalize CR line endings to LF; those strings stay in escaped shell form.
+    const plain = v.type === 'string' && !v.value?.includes('\r');
     const text = await ask<string | null>(MongoValueDialog, { title: `Edit ${c}`, text: v.type === 'missing' ? '' : plain ? (v.value ?? '') : mongoLiteral(v), document: false, plain });
     if (text === null || result !== current) return;
     writeMongo(r, c, plain ? { type: 'string', value: text } : { type: 'shell', value: text });
