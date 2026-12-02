@@ -7,8 +7,8 @@
 
 use std::collections::HashMap;
 
-use mongodb::bson::{Bson, Document};
-use serde_json::{Value, json};
+use mongodb::bson::{Bson, Document, RawBsonRef, raw};
+use serde_json::{Map, Value, json};
 
 use crate::core::mongo::schema::type_labels;
 use crate::core::mongo::value::{cell, type_name};
@@ -143,6 +143,7 @@ fn visit(doc: &Document, prefix: &str, depth: usize, f: &mut impl FnMut(&str, &B
     }
 }
 
+#[cfg(test)]
 /// One document as the document viewer reads it. It is relaxed Extended JSON with two
 /// type-preserving exceptions (`int64` always keeps `$numberLong`, and doubles keep
 /// `$numberDouble`), and long strings are capped like grid cells. Copying a result with a capped
@@ -153,16 +154,47 @@ pub fn display_value(v: Bson, capped: bool) -> Value {
             Value::Object(d.into_iter().map(|(k, v)| (k, display_value(v, capped))).collect())
         }
         Bson::Array(a) => Value::Array(a.into_iter().map(|v| display_value(v, capped)).collect()),
-        Bson::String(s) if capped => {
-            crate::core::cell::text_capped(&s, Some(crate::core::cell::PREVIEW_BYTES))
-        }
-        Bson::String(s) => Value::String(s),
+        Bson::String(s) => capped_text(&s, capped),
         Bson::Int64(i) => json!({ "$numberLong": i.to_string() }),
         Bson::Double(d) => json!({ "$numberDouble": double_text(d) }),
         other => other.into_relaxed_extjson(),
     }
 }
 
+
+fn capped_text(s: &str, capped: bool) -> Value {
+    if capped {
+        crate::core::cell::text_capped(s, Some(crate::core::cell::PREVIEW_BYTES))
+    } else {
+        Value::String(s.to_string())
+    }
+}
+
+fn raw_display_value(v: RawBsonRef<'_>, capped: bool) -> raw::Result<Value> {
+    match v {
+        RawBsonRef::Document(d) => raw_display_document(d, capped),
+        RawBsonRef::Array(a) => {
+            let mut out = Vec::new();
+            for v in a {
+                out.push(raw_display_value(v?, capped)?);
+            }
+            Ok(Value::Array(out))
+        }
+        RawBsonRef::String(s) => Ok(capped_text(s, capped)),
+        RawBsonRef::Int64(i) => Ok(json!({ "$numberLong": i.to_string() })),
+        RawBsonRef::Double(d) => Ok(json!({ "$numberDouble": double_text(d) })),
+        other => Ok(Bson::try_from(other)?.into_relaxed_extjson()),
+    }
+}
+
+fn raw_display_document(d: &raw::RawDocument, capped: bool) -> raw::Result<Value> {
+    let mut out = Map::new();
+    for element in d.iter() {
+        let (key, value) = element?;
+        out.insert(key.to_string(), raw_display_value(value, capped)?);
+    }
+    Ok(Value::Object(out))
+}
 
 fn double_text(d: f64) -> String {
     if d.is_finite() {
@@ -183,8 +215,11 @@ pub struct Documents {
 }
 
 impl Documents {
-    pub fn push(&mut self, doc: Document, capped: bool) {
-        self.documents.push(display_value(Bson::Document(doc), capped));
+    /// One raw BSON document without first materializing every long string as an owned
+    /// Rust/BSON string.
+    pub fn push_raw(&mut self, doc: &raw::RawDocument, capped: bool) -> raw::Result<()> {
+        self.documents.push(raw_display_document(doc, capped)?);
+        Ok(())
     }
 
     pub fn len(&self) -> usize {
@@ -344,5 +379,28 @@ mod tests {
         assert!(text.len() <= crate::core::cell::PREVIEW_BYTES + 3);
         let full = display_value(Bson::String(long), false);
         assert!(!full.as_str().unwrap().ends_with('…'));
+    }
+
+    #[test]
+    fn raw_document_display_matches_owned_conversion() {
+        let long = "x".repeat(crate::core::cell::PREVIEW_BYTES + 30);
+        let doc = doc! {
+            "string": long,
+            "i32": 3i32,
+            "i64": 3i64,
+            "double": 3.0f64,
+            "nan": f64::NAN,
+            "object": { "nested": true, "array": [1i32, "two", { "deep": Bson::Null }] },
+            "date": DateTime::from_millis(1_777_777_777_000),
+            "oid": ObjectId::parse_str("65f000000000000000000001").unwrap(),
+        };
+        for capped in [true, false] {
+            let raw = mongodb::bson::RawDocumentBuf::from_document(&doc).unwrap();
+            assert_eq!(
+                raw_display_document(raw.as_ref(), capped).unwrap(),
+                display_value(Bson::Document(doc.clone()), capped),
+                "capped={capped}"
+            );
+        }
     }
 }

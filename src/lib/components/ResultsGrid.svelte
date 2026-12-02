@@ -1030,7 +1030,7 @@
     const docs = await fullDocuments(current);
     const aligned = docs && copyAlignedDocuments(current, docs);
     if (!aligned) return flashCopy(false, 'Could not match the full document to this result');
-    copyText(copyValue(aligned[idx]), 'Copied document');
+    copyText(JSON.stringify(aligned[idx], null, 2), 'Copied document');
   }
 
   function copyTable(headers = false) {

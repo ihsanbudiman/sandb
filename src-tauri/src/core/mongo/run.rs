@@ -334,23 +334,37 @@ impl ReadStream {
         }
     }
 
-    pub(crate) async fn next(&mut self) -> Result<Option<(Document, usize)>, AppError> {
+    pub(crate) async fn next_raw(&mut self) -> Result<Option<(RawDocumentBuf, usize)>, AppError> {
         match &mut self.source {
             Source::Cursor(c) => {
                 if !c.advance().await? {
                     return Ok(None);
                 }
-                let raw = c.current();
-                let doc = Document::try_from(raw).map_err(|e| {
-                    AppError::internal("Cannot read a document").with_detail(e.to_string())
-                })?;
-                Ok(Some((doc, raw.as_bytes().len())))
+                let raw = c.current().to_raw_document_buf();
+                let size = raw.as_bytes().len();
+                Ok(Some((raw, size)))
             }
-            Source::Docs(d) => Ok(d.pop_front().map(|doc| {
-                let size = RawDocumentBuf::from_document(&doc).map_or(0, |r| r.as_bytes().len());
-                (doc, size)
-            })),
+            Source::Docs(d) => Ok(d
+                .pop_front()
+                .map(|doc| {
+                    RawDocumentBuf::from_document(&doc).map(|raw| {
+                        let size = raw.as_bytes().len();
+                        (raw, size)
+                    })
+                })
+                .transpose()
+                .map_err(|e| AppError::internal("Cannot read a document").with_detail(e.to_string()))?),
         }
+    }
+
+    pub(crate) async fn next(&mut self) -> Result<Option<(Document, usize)>, AppError> {
+        let Some((raw, size)) = self.next_raw().await? else {
+            return Ok(None);
+        };
+        let doc = Document::try_from(raw.as_ref()).map_err(|e| {
+            AppError::internal("Cannot read a document").with_detail(e.to_string())
+        })?;
+        Ok(Some((doc, size)))
     }
 }
 
@@ -399,7 +413,7 @@ pub(crate) async fn document_page(
     let mut documents = Documents::default();
     let mut bytes = 0usize;
     let end = loop {
-        let Some((doc, size)) = stream.next().await? else {
+        let Some((doc, size)) = stream.next_raw().await? else {
             break PageEnd::Stream;
         };
         if documents.len() == limit {
@@ -409,7 +423,9 @@ pub(crate) async fn document_page(
             break PageEnd::Bytes;
         }
         bytes += size;
-        documents.push(doc, capped);
+        documents.push_raw(doc.as_ref(), capped).map_err(|e| {
+            AppError::internal("Cannot read a document").with_detail(e.to_string())
+        })?;
     };
     Ok((documents, end))
 }
