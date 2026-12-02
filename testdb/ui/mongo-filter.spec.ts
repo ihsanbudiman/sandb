@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 async function openMongoCollection(page: Page, collection: string, rowText?: string) {
   await page.goto('/');
@@ -67,6 +68,16 @@ test('completion inside $elemMatch uses paths relative to the array element', as
   const completion = page.locator('.cm-tooltip-autocomplete');
   await expect(completion).toContainText('sku');
   await expect(completion).not.toContainText('items.sku');
+});
+
+test('the document view browser export writes MongoDB CSV data', async ({ page }) => {
+  await openMongoCollection(page, 'orders');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
+  const file = await (await downloading).path();
+  const csv = await readFile(file, 'utf8');
+  expect(csv).toContain('_id,customer_id');
+  expect(csv).toContain('paid');
 });
 
 test('the document view copies full MongoDB documents', async ({ page, context, browserName }) => {
