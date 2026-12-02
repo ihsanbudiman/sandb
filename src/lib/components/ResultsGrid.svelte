@@ -980,11 +980,18 @@
     for (const doc of original) {
       const key = documentIdKey(doc);
       const matches = key === undefined ? [] : (byId.get(key) ?? []).filter((i) => !used.has(i));
-      if (matches.length !== 1) return null;
+      if (matches.length !== 1) return deterministicCopyFallback(current, docs);
       used.add(matches[0]);
       out.push(docs[matches[0]]);
     }
     return out;
+  }
+
+  /** Stable reads can fall back to positions when `_id` is projected away or duplicated; explicitly nondeterministic reads cannot. */
+  function deterministicCopyFallback(current: QueryResult, docs: unknown[]): unknown[] | null {
+    if (/\$(?:sample|rand)\b/i.test(current.sql ?? '')) return null;
+    const count = current.documents?.length ?? 0;
+    return docs.length >= count ? docs.slice(0, count) : null;
   }
 
   async function copyDocuments() {
