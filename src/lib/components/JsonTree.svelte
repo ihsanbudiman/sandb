@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Copy, LoaderCircle } from '@lucide/svelte';
+  import { ChevronDown, ChevronRight, Copy, LoaderCircle, Pencil, Trash2 } from '@lucide/svelte';
   import { copyValue, ejsonText, ejsonWrapper } from '../results';
 
   /** The page's documents as relaxed Extended JSON, one entry each; `more`/`onloadmore` are the run's Load more. `name` labels a lone value shown instead of documents. */
@@ -9,19 +9,44 @@
     more = false,
     loading = false,
     onloadmore,
-  }: { documents: unknown[]; name?: string; more?: boolean; loading?: boolean; onloadmore?: () => void } = $props();
+    editable = false,
+    onedit,
+    ondelete,
+    isdeleted,
+    oncopydocument,
+    oncopyvalue,
+  }: { documents: unknown[]; name?: string; more?: boolean; loading?: boolean; onloadmore?: () => void; editable?: boolean; onedit?: (index: number, path: string) => void; ondelete?: (index: number) => void; isdeleted?: (index: number) => boolean; oncopydocument?: (index: number) => void; oncopyvalue?: (index: number, path: string) => void } = $props();
 
   // Open nodes by path (`0.address.city`): a path enters the map only when the user expands it, so a
   // collapsed subtree costs nothing — no child is built or rendered until then.
   let open = $state<Record<string, boolean>>({});
   // Long strings collapse to a cut preview until clicked.
   let full = $state<Record<string, boolean>>({});
-  // A lone document starts open; the flag sticks when a page load brings more documents.
-  $effect.pre(() => {
-    if (documents.length === 1) open['0'] = true;
+  // Render the first screenful first. A sentinel adds batches while scrolling, so a 200-document
+  // page does not pay the DOM cost of documents the user has not reached yet.
+  let shownCount = $state(25);
+  let sentinel = $state<HTMLDivElement>();
+  let priorDocuments: unknown[] | undefined;
+  $effect(() => {
+    if (documents !== priorDocuments) {
+      const append = !!priorDocuments?.length && documents.length > priorDocuments.length && documents[0] === priorDocuments[0] && documents[priorDocuments.length - 1] === priorDocuments[priorDocuments.length - 1];
+      priorDocuments = documents;
+      if (!append) shownCount = 25;
+    }
   });
+  $effect(() => {
+    if (!sentinel) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) shownCount = Math.min(documents.length, shownCount + 25);
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  });
+  const visibleDocuments = $derived(documents.slice(0, shownCount));
 
-  const isOpen = (path: string) => open[path] ?? false;
+  // The first document starts open like a Compass sample. Other documents show a scalar preview
+  // collapsed; rendering every top-level field of a 200-document page costs hundreds of milliseconds.
+  const isOpen = (path: string) => open[path] ?? path === '0';
   const toggle = (path: string) => (open[path] = !open[path]);
 
   // Arrays, plain objects and documents have children; EJSON wrappers and scalars are leaves.
@@ -43,6 +68,8 @@
   };
 
   const copyNode = (v: unknown) => navigator.clipboard?.writeText(copyValue(v)).catch(() => {});
+  const fieldPath = (path: string) => path.split('.').slice(1).join('.');
+  const docIndex = (path: string) => Number(path.split('.')[0]);
 
   const NUMERIC = new Set(['$numberLong', '$numberDecimal', '$numberInt', '$numberDouble']);
   /** Syntax color of a value, in the editor's palette. For a wrapper (`ObjectId("…")`) it is the color of its argument. */
@@ -64,17 +91,26 @@
   };
   const idValue = (doc: unknown) =>
     doc !== null && typeof doc === 'object' && !Array.isArray(doc) ? (doc as Record<string, unknown>)._id : undefined;
+
+  /** Scalar fields shown in a collapsed document row, after `_id`. Branches stay behind expansion. */
+  const previewOf = (doc: unknown) =>
+    doc !== null && typeof doc === 'object' && !Array.isArray(doc)
+      ? Object.entries(doc as Record<string, unknown>).filter(([k, v]) => k !== '_id' && !isBranch(v)).slice(0, 3)
+      : [];
 </script>
 
 <div class="min-w-0 p-2 font-mono text-sm leading-5 select-text">
   {#if documents.length}
-    {#each documents as doc, i (i)}
-      <div class="border-b border-line/70 py-0.5 last:border-b-0">
+    {#each visibleDocuments as doc, i (i)}
+      <article class="mb-1.5 rounded-lg border border-line/80 bg-panel px-1.5 py-1 shadow-sm [content-visibility:auto] [contain-intrinsic-size:auto_42px] last:mb-0 {isdeleted?.(i) ? 'opacity-55 grayscale' : ''}" title={isdeleted?.(i) ? 'Marked for deletion' : undefined}>
         {@render node(String(i), name ?? String(i), doc, 0, name ? '' : idOf(doc))}
-      </div>
+      </article>
     {/each}
   {:else}
     <div class="text-muted">No documents</div>
+  {/if}
+  {#if shownCount < documents.length}
+    <div bind:this={sentinel} class="flex h-8 items-center justify-center text-xs text-faint" aria-hidden="true">Loading documents…</div>
   {/if}
   {#if more && onloadmore}
     <div class="pt-1 pl-0.5">
@@ -105,7 +141,12 @@
       <button class="focus-ring flex min-w-0 flex-1 items-baseline gap-2 truncate rounded text-left" onclick={() => toggle(path)}>
         <span class="shrink-0 {doc ? 'min-w-[2ch] text-faint tabular-nums' : 'font-medium text-ink'}">{label}</span>
         {#if doc && hint && !isOpen(path)}
-          <span class="truncate"><span class="mr-1.5 text-faint">_id:</span>{@render val(idValue(value), hint)}</span>
+          <span class="flex min-w-0 items-baseline gap-2 truncate">
+            <span class="shrink-0"><span class="mr-1 text-faint">_id:</span>{@render val(idValue(value), hint)}</span>
+            {#each previewOf(value) as [k, v] (k)}
+              <span class="shrink-0"><span class="mr-1 text-faint">{k}:</span>{@render val(v, ejsonText(v))}</span>
+            {/each}
+          </span>
         {/if}
         <span class="shrink-0 rounded bg-sunken px-1.5 text-2xs leading-4 text-faint shadow-[inset_0_0_0_1px_var(--c-line)]">{sizeOf(value)}</span>
       </button>
@@ -122,11 +163,27 @@
         <span class="ml-1.5 min-w-0 flex-1 break-all">{@render val(value, ejsonText(value))}</span>
       {/if}
     {/if}
+    {#if editable && onedit && depth > 0 && !isBranch(value)}
+      <button
+        class="focus-ring shrink-0 rounded p-0.5 text-faint opacity-0 group-hover/n:opacity-100 focus-visible:opacity-100 hover:bg-active hover:text-ink"
+        title={`Edit ${label}`}
+        aria-label={`Edit ${label}`}
+        onclick={() => onedit(docIndex(path), fieldPath(path))}
+      ><Pencil size={12} /></button>
+    {/if}
+    {#if editable && ondelete && doc}
+      <button
+        class="focus-ring shrink-0 rounded p-0.5 text-faint opacity-0 group-hover/n:opacity-100 focus-visible:opacity-100 hover:bg-active hover:text-danger"
+        title="Delete document"
+        aria-label="Delete document"
+        onclick={() => ondelete(docIndex(path))}
+      ><Trash2 size={12} /></button>
+    {/if}
     <button
       class="focus-ring shrink-0 rounded p-0.5 text-faint opacity-0 group-hover/n:opacity-100 focus-visible:opacity-100 hover:bg-active hover:text-ink"
       title={doc ? 'Copy document' : 'Copy value'}
       aria-label={doc ? 'Copy document' : `Copy value of ${label}`}
-      onclick={() => copyNode(value)}
+      onclick={() => doc && oncopydocument ? oncopydocument(docIndex(path)) : oncopyvalue ? oncopyvalue(docIndex(path), fieldPath(path)) : copyNode(value)}
     ><Copy size={12} /></button>
   </div>
   {#if isOpen(path) && isBranch(value)}

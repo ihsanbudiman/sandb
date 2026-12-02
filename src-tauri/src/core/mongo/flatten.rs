@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use mongodb::bson::{Bson, Document};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::core::mongo::schema::type_labels;
 use crate::core::mongo::value::{cell, type_name};
@@ -143,6 +143,58 @@ fn visit(doc: &Document, prefix: &str, depth: usize, f: &mut impl FnMut(&str, &B
     }
 }
 
+/// One document as the document viewer reads it. It is relaxed Extended JSON with two
+/// type-preserving exceptions (`int64` always keeps `$numberLong`, and doubles keep
+/// `$numberDouble`), and long strings are capped like grid cells. Copying a result with a capped
+/// string reruns the read for the full documents.
+pub fn display_value(v: Bson) -> Value {
+    match v {
+        Bson::Document(d) => {
+            Value::Object(d.into_iter().map(|(k, v)| (k, display_value(v))).collect())
+        }
+        Bson::Array(a) => Value::Array(a.into_iter().map(display_value).collect()),
+        Bson::String(s) => {
+            crate::core::cell::text_capped(&s, Some(crate::core::cell::PREVIEW_BYTES))
+        }
+        Bson::Int64(i) => json!({ "$numberLong": i.to_string() }),
+        Bson::Double(d) => json!({ "$numberDouble": double_text(d) }),
+        other => other.into_relaxed_extjson(),
+    }
+}
+
+
+fn double_text(d: f64) -> String {
+    if d.is_finite() {
+        d.to_string()
+    } else if d.is_nan() {
+        "NaN".to_string()
+    } else if d.is_sign_positive() {
+        "Infinity".to_string()
+    } else {
+        "-Infinity".to_string()
+    }
+}
+
+/// The document-first page of the editor: no flattened rows or per-cell type matrix.
+#[derive(Default)]
+pub struct Documents {
+    pub documents: Vec<Value>,
+}
+
+impl Documents {
+    pub fn push(&mut self, doc: Document) {
+        self.documents.push(display_value(Bson::Document(doc)));
+    }
+
+    pub fn len(&self) -> usize {
+        self.documents.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.documents.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,5 +321,22 @@ mod tests {
                 "when": { "$date": "2023-11-14T22:13:20Z" },
             })
         );
+    }
+
+    #[test]
+    fn document_display_caps_strings_and_preserves_numeric_types() {
+        let long = "x".repeat(crate::core::cell::PREVIEW_BYTES + 30);
+        let v = display_value(Bson::Document(doc! {
+            "i32": 3i32,
+            "i64": 3i64,
+            "double": 3.0f64,
+            "long": long,
+        }));
+        assert_eq!(v["i32"], json!(3));
+        assert_eq!(v["i64"], json!({ "$numberLong": "3" }));
+        assert_eq!(v["double"], json!({ "$numberDouble": "3" }));
+        let text = v["long"].as_str().unwrap();
+        assert!(text.ends_with('…'));
+        assert!(text.len() <= crate::core::cell::PREVIEW_BYTES + 3);
     }
 }

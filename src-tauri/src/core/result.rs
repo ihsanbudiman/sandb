@@ -61,6 +61,11 @@ pub struct RunRequest {
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub sort: Option<RunSort>,
+    /// MongoDB editor results are document-first: skip the flattened table cells and send capped
+    /// document previews. AI, exports and older callers keep the flattened shape.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub document_view: Option<bool>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]

@@ -672,6 +672,7 @@ mod tests {
                 limit: None,
                 tab_id: None,
                 sort: None,
+                document_view: None,
             },
         )
         .await

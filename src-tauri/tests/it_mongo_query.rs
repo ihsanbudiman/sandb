@@ -40,6 +40,7 @@ fn req(conn_id: &str, text: &str) -> RunRequest {
         limit: None,
         tab_id: None,
         sort: None,
+        document_view: None,
     }
 }
 
@@ -90,6 +91,23 @@ async fn find_returns_a_page_with_columns_types_and_documents() {
         "{}",
         docs[0]
     );
+}
+
+#[tokio::test]
+async fn document_view_skips_flattening_and_caps_long_strings() {
+    let (_d, st) = common::state();
+    let id = saved(&st, "sandb_ro", true);
+    let mut r = req(&id, "db.big_docs.find({})");
+    r.document_view = Some(true);
+    let r = run(&st, r).await;
+    let s = &r.statements[0];
+    assert!(s.columns.is_empty());
+    assert!(s.rows.is_empty());
+    assert!(s.cell_types.is_none());
+    assert_eq!(s.row_count, s.documents.as_ref().unwrap().len());
+    let text = s.documents.as_ref().unwrap()[0]["part1"].as_str().unwrap();
+    assert!(text.ends_with('…'));
+    assert!(text.len() < 4_100, "{}", text.len());
 }
 
 #[tokio::test]

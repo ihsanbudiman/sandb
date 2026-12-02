@@ -137,6 +137,7 @@ async fn sql_paths_refuse_mongo() {
             limit: None,
             tab_id: None,
             sort: None,
+            document_view: None,
         }, )
     .await
     .unwrap_err();

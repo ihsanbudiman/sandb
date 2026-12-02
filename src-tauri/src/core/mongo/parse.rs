@@ -1275,7 +1275,7 @@ impl Parser<'_> {
                     .map(Bson::Decimal128)
                     .map_err(|_| self.err(*a, "Invalid decimal"))
             }
-            "Double" => {
+            "NumberDouble" | "Double" => {
                 let [(v, a)] = args.as_slice() else {
                     return Err(one_arg());
                 };
@@ -1284,6 +1284,12 @@ impl Parser<'_> {
                     Bson::Int32(i) => Ok(Bson::Double(f64::from(*i))),
                     Bson::Int64(i) => Ok(Bson::Double(*i as f64)),
                     Bson::Double(f) => Ok(Bson::Double(*f)),
+                    Bson::String(text) => match text.trim() {
+                        "NaN" => Ok(Bson::Double(f64::NAN)),
+                        "Infinity" => Ok(Bson::Double(f64::INFINITY)),
+                        "-Infinity" => Ok(Bson::Double(f64::NEG_INFINITY)),
+                        text => text.parse::<f64>().map(Bson::Double).map_err(|_| bad()),
+                    },
                     _ => Err(bad()),
                 }
             }
@@ -1668,6 +1674,8 @@ mod tests {
         );
         assert_eq!(value("NumberLong(5)"), Bson::Int64(5));
         assert_eq!(value("NumberInt('7')"), Bson::Int32(7));
+        assert_eq!(value("NumberDouble('3')"), Bson::Double(3.0));
+        assert_eq!(value("NumberDouble('-Infinity')"), Bson::Double(f64::NEG_INFINITY));
         assert_eq!(
             value("NumberDecimal('1.10')"),
             Bson::Decimal128("1.10".parse().unwrap())

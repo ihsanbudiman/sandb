@@ -349,7 +349,7 @@ export async function runQuery(args: RunQueryArgs) {
   const c = find(request.connId);
   if (c.engine === 'redis') return redisRun(c, request);
   const limit = request.limit ?? undefined;
-  if (c.engine === 'mongo') return mongoRun(c, request.sql, limit, request.sort ?? undefined);
+  if (c.engine === 'mongo') return mongoRun(c, request.sql, limit, request.sort ?? undefined, request.documentView);
   const statements = runSql(c, request.sql, limit, request.sort ?? undefined);
   // A tab keeps a session while its transaction is open (a typed COMMIT / ROLLBACK ends it).
   if (request.tabId && c.env === 'production' && !c.readOnly) {

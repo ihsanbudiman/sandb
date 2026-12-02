@@ -526,7 +526,12 @@ tabId?: string | null,
 /**
  * Server-side ordering for one read result. The original SQL remains the result's source.
  */
-sort?: RunSort | null, };
+sort?: RunSort | null, 
+/**
+ * MongoDB editor results are document-first: skip the flattened table cells and send capped
+ * document previews. AI, exports and older callers keep the flattened shape.
+ */
+documentView?: boolean, };
 
 export type RunScheduledReadArgs = { connId: string, database: string | null, sql: string, maxRows: number, };
 

@@ -13,19 +13,19 @@ use std::time::{Duration, Instant};
 use mongodb::bson::{Document, RawDocumentBuf, doc};
 use mongodb::{Client, Cursor};
 
-use crate::core::connections::{target_database, Connection};
+use crate::core::connections::{Connection, target_database};
 use crate::core::engine::Engine;
 use crate::core::error::AppError;
 use crate::core::mongo::client::Access;
 use crate::core::mongo::command::{Command, Method, Statement};
 use crate::core::mongo::comment::OpComment;
-use crate::core::mongo::flatten::{Flattener, Page};
+use crate::core::mongo::flatten::{Documents, Flattener, Page};
 use crate::core::mongo::guard::{self, Kind};
 use crate::core::mongo::options::{
-    apply_aggregate_options, collation, hint, Options, COUNT_DOCUMENTS_OPTIONS,
+    COUNT_DOCUMENTS_OPTIONS, Options, apply_aggregate_options, collation, hint,
 };
-use crate::core::mongo::{client, introspect, parse, reply, write, WRITE_REPLY_WAIT};
-use crate::core::result::{limit, QueryRun, RunRequest, RunSort, StatementResult};
+use crate::core::mongo::{WRITE_REPLY_WAIT, client, introspect, parse, reply, write};
+use crate::core::result::{QueryRun, RunRequest, RunSort, StatementResult, limit};
 
 /// `query::run` for a MongoDB connection.
 pub async fn run(
@@ -200,6 +200,26 @@ async fn statement(
         None,
     )
     .await?;
+    let guard_is_read = guard::kind(&s.command) == Kind::Read;
+    if req.document_view == Some(true) {
+        let (documents, end) = document_page(&mut stream, limit).await?;
+        if end == PageEnd::Bytes {
+            notices.push(format!(
+                "Stopped at the 16 MB page limit after {} documents. Use a projection or a smaller limit.",
+                documents.len()
+            ));
+        }
+        if documents.is_empty() {
+            notices.push(format!("{}: no documents", label(&s.command)));
+        }
+        return Ok(documents_result(
+            &s.text,
+            documents,
+            end != PageEnd::Stream,
+            lone && sortable(&s.command),
+            guard_is_read,
+        ));
+    }
     let (page, end) = page(&mut stream, limit).await?;
     if end == PageEnd::Bytes {
         notices.push(format!(
@@ -210,7 +230,6 @@ async fn statement(
     if page.rows.is_empty() {
         notices.push(format!("{}: no documents", label(&s.command)));
     }
-    let guard_is_read = guard::kind(&s.command) == Kind::Read;
     Ok(page_result(
         &s.text,
         page,
@@ -252,6 +271,30 @@ fn page_result(
         elapsed_ms: 0,
         documents: Some(page.documents),
         cell_types: Some(page.cell_types),
+        database: None,
+    }
+}
+
+fn documents_result(
+    text: &str,
+    documents: Documents,
+    truncated: bool,
+    sortable: bool,
+    is_read: bool,
+) -> StatementResult {
+    StatementResult {
+        sql: text.to_string(),
+        row_count: documents.len(),
+        columns: Vec::new(),
+        rows: Vec::new(),
+        truncated,
+        limit: 0,
+        affected: None,
+        is_read,
+        sortable,
+        elapsed_ms: 0,
+        documents: Some(documents.documents),
+        cell_types: None,
         database: None,
     }
 }
@@ -345,6 +388,30 @@ pub(crate) async fn page(
     Ok((f.finish(), end))
 }
 
+/// Reads a document-first page. The byte cap applies before preview capping, so it still bounds
+/// BSON memory exactly as the flattened page does.
+pub(crate) async fn document_page(
+    stream: &mut ReadStream,
+    limit: usize,
+) -> Result<(Documents, PageEnd), AppError> {
+    let mut documents = Documents::default();
+    let mut bytes = 0usize;
+    let end = loop {
+        let Some((doc, size)) = stream.next().await? else {
+            break PageEnd::Stream;
+        };
+        if documents.len() == limit {
+            break PageEnd::Rows;
+        }
+        if !documents.is_empty() && bytes + size > PAGE_BYTES {
+            break PageEnd::Bytes;
+        }
+        bytes += size;
+        documents.push(doc);
+    };
+    Ok((documents, end))
+}
+
 /// Opens a read: the user's own skip, limit, sort and `maxTimeMS` apply; the caller applies the
 /// page limits. `sort` (a header click) replaces the find sort or adds a `$sort` stage to the
 /// pipeline; `run` refuses it for anything else. `batch` sizes the server batches of a cursor.
@@ -395,7 +462,9 @@ pub(crate) async fn open_read(
             let coll = db.collection::<RawDocumentBuf>(collection);
             match method {
                 Method::Find(f) if f.count => {
-                    let mut a = coll.count_documents(f.filter.clone()).comment(comment.tag());
+                    let mut a = coll
+                        .count_documents(f.filter.clone())
+                        .comment(comment.tag());
                     if let Some(n) = f.skip {
                         a = a.skip(n);
                     }
@@ -542,7 +611,11 @@ fn sort_doc(s: &RunSort) -> Document {
 
 /// Stops the server operations of a run: they carry its comment. Only the user's own operations
 /// are listed, which needs no extra privilege.
-pub(crate) async fn kill(access: &impl Access, conn_id: &str, query_id: &str) -> Result<(), AppError> {
+pub(crate) async fn kill(
+    access: &impl Access,
+    conn_id: &str,
+    query_id: &str,
+) -> Result<(), AppError> {
     let client = client::client(access, conn_id).await?;
     let comment = OpComment::new(query_id);
     let admin = client.database("admin");

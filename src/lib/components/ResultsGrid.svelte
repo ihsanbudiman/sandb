@@ -9,7 +9,7 @@
       pickedCols: {} as Record<string, true>,
       rowAnchor: -1,
       colAnchor: -1,
-      view: 'columns' as 'columns' | 'json',
+      view: 'json' as 'columns' | 'json',
       scrollTop: 0,
       scrollLeft: 0,
     });
@@ -553,7 +553,7 @@
     const cell = { key: r.key, col: c };
     loadingCell = cell;
     try {
-      const v = await loadMongoCell(current, conn, r.idx, c, tab.id);
+      const v = await loadMongoCell(current, conn, r.idx, c, tab.id, typeof docValue(r, c) === 'string' ? 'string' : undefined);
       return loadingCell === cell && result === current && edits.on ? v : null;
     } catch (e) {
       if (loadingCell === cell) edits.error = { message: ApiError.from(e).message, key: r.key };
@@ -941,14 +941,65 @@
     copyText(lines.join('\n'), 'Copied column');
   }
 
-  function copyDocuments() {
-    const docs = result?.documents ?? [];
-    // Documents keep their relaxed Extended JSON wrappers so types such as ObjectId and decimal survive a paste into MongoDB tooling.
+  function hasCutOff(v: unknown): boolean {
+    if (typeof v === 'string') return isCutOff(v);
+    if (Array.isArray(v)) return v.some(hasCutOff);
+    return v !== null && typeof v === 'object' && Object.values(v).some(hasCutOff);
+  }
+
+  const fullDocumentCache = new WeakMap<QueryResult, Promise<unknown[] | null>>();
+
+  async function fullDocuments(current: QueryResult): Promise<unknown[] | null> {
+    const docs = current.documents ?? [];
+    if (!docs.some(hasCutOff) || !current.sql || !current.isRead) return docs;
+    const cached = fullDocumentCache.get(current);
+    if (cached) return cached;
+    const loading = api.runQuery({ request: { connId: conn.id, database: current.database, sql: current.sql, queryId: crypto.randomUUID(), limit: current.limit, documentView: false } })
+      .then((again) => again.statements.at(-1)?.documents ?? docs)
+      .catch(() => null);
+    fullDocumentCache.set(current, loading);
+    return loading;
+  }
+
+  async function copyDocuments() {
+    const current = result;
+    if (!current) return;
+    // Display documents cap long strings. A copy must be the real document, so rerun the read once
+    // without document-view capping when a cap is present.
+    const docs = await fullDocuments(current);
+    if (!docs) return flashCopy(false, 'Could not load full documents');
+    // Documents keep their Extended JSON wrappers so types such as ObjectId and decimal survive a paste into MongoDB tooling.
     copyText(JSON.stringify(docs, null, 2), `Copied ${rowCountText(docs.length)}`);
   }
 
+
+  function documentPathValue(doc: unknown, path: string): unknown {
+    let v = doc;
+    for (const part of path.split('.').filter(Boolean)) {
+      if (v === null || typeof v !== 'object') return undefined;
+      v = Array.isArray(v) ? v[+part] : (v as Record<string, unknown>)[part];
+    }
+    return v;
+  }
+
+  async function copyDocumentValue(idx: number, path: string) {
+    const current = result;
+    if (!current) return;
+    const docs = await fullDocuments(current);
+    if (!docs) return flashCopy(false, 'Could not load full value');
+    copyText(copyValue(documentPathValue(docs[idx], path)), 'Copied value');
+  }
+
+  async function copyDocument(idx: number) {
+    const current = result;
+    if (!current) return;
+    const docs = await fullDocuments(current);
+    if (!docs) return flashCopy(false, 'Could not load full document');
+    copyText(copyValue(docs[idx]), 'Copied document');
+  }
+
   function copyTable(headers = false) {
-    if (mongoDocs && view === 'json') return copyDocuments();
+    if (mongoDocs && view === 'json') return void copyDocuments();
     const { pickedRows, cols, scoped } = copyScope();
     copyText(rowsText(pickedRows, cols, headers), scoped ? 'Copied selection' : `Copied ${rowCountText(pickedRows.length)}`);
   }
@@ -1085,7 +1136,18 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="min-h-0 flex-1 overflow-auto focus-ring" tabindex="-1" bind:this={scroller} bind:clientHeight={viewportHeight} onscroll={onScroll} onkeydown={copyBlock} oncopy={copySelection}>
       {#if mongoDocs && view === 'json'}
-        <JsonTree documents={result.documents ?? []} more={moreRows(result)} {loading} onloadmore={onloadmore} />
+        <JsonTree
+          documents={result.documents ?? []}
+          more={moreRows(result)}
+          {loading}
+          onloadmore={onloadmore}
+          editable={edits.on && !blocker}
+          onedit={(idx, path) => { const row = rows.find((r) => r.idx === idx); if (row) void editJson(row, path); }}
+          ondelete={(idx) => deleteRows(['r' + idx])}
+          isdeleted={(idx) => !!edits.deleted[idx]}
+          oncopydocument={(idx) => void copyDocument(idx)}
+          oncopyvalue={(idx, path) => void copyDocumentValue(idx, path)}
+        />
       {:else}
       <table bind:this={table} aria-rowcount={rows.length + 1} class="w-full border-separate border-spacing-0 font-mono text-sm {tableWidth === null && !columnWidths.length ? '' : 'table-fixed'}" style:width={tableWidth === null ? undefined : `${tableWidth}px`}>
         <colgroup>

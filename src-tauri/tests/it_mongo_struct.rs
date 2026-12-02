@@ -67,6 +67,7 @@ fn req(conn_id: &str, database: Option<&str>, text: &str) -> RunRequest {
         limit: None,
         tab_id: None,
         sort: None,
+        document_view: None,
     }
 }
 
