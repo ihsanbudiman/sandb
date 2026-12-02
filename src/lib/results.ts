@@ -111,7 +111,9 @@ export function copyValue(v: unknown): string {
 export const cellText = (v: Cell): string => (v == null ? '' : typeof v === 'object' ? (isBytes(v) ? v.$bytes : JSON.stringify(v)) : String(v));
 
 export function csvCell(v: Cell): string {
-  const s = cellText(v);
+  const text = cellText(v);
+  // Spreadsheet imports treat leading formula text in a text cell or header as executable.
+  const s = typeof v === 'string' && /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

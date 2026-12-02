@@ -2,7 +2,7 @@ import { api, ApiError, type Cell, type DocumentExportFormat, type EjsonFlavor, 
 import { ask } from './ask.svelte';
 import { isSql, type Conn } from './connections.svelte';
 import { prepareEdit } from './edits';
-import { csvCell, ejsonWrapper } from './results';
+import { csvCell, ejsonWrapper, isCutOff } from './results';
 import { relationsIn } from './sql/columns';
 import ExportDocumentsDialog from './components/ExportDocumentsDialog.svelte';
 import ExportSqlDialog from './components/ExportSqlDialog.svelte';
@@ -23,7 +23,10 @@ function mongoCsvPlain(v: unknown): unknown {
   if (wrap) {
     const [k, x] = wrap;
     if (k === '$oid' || k === '$numberDecimal' || k === '$numberLong') return String(x);
-    if (k === '$numberInt' || k === '$numberDouble') return Number(x);
+    if (k === '$numberInt' || k === '$numberDouble') {
+      const n = Number(x);
+      return Number.isFinite(n) ? n : String(n);
+    }
     if (k === '$date') return ejsonDateText(x);
     if (k === '$binary') return (x as { base64?: unknown }).base64 ?? JSON.stringify(x);
     if (k === '$timestamp') return JSON.stringify(x);
@@ -50,6 +53,12 @@ function flattenMongoDocument(doc: unknown, out: Record<string, Cell>, prefix = 
     if (branch && depth + 1 < MONGO_FLATTEN_DEPTH) flattenMongoDocument(value, out, path, depth + 1);
     else out[path] = mongoCsvLeaf(value);
   }
+}
+
+function hasCsvCutOff(v: unknown): boolean {
+  if (typeof v === 'string') return isCutOff(v);
+  if (Array.isArray(v)) return v.some(hasCsvCutOff);
+  return v !== null && typeof v === 'object' && Object.values(v).some(hasCsvCutOff);
 }
 
 /** The browser fallback of a document-view result, using the loaded documents rather than empty placeholder rows. */
@@ -81,7 +90,9 @@ export async function exportCsv(result: QueryResult, conn: Conn, tabId: string):
       return { ok: false, text: ApiError.from(e).message };
     }
   }
-  const csv = mongoCsv(result) ?? [result.columns.map(csvCell).join(','), ...result.rows.map((x) => result.columns.map((c) => csvCell(x[c])).join(','))].join('\r\n');
+  const mongo = mongoCsv(result);
+  if (mongo !== null && (result.documents ?? []).some(hasCsvCutOff)) return { ok: false, text: 'Browser CSV export is unavailable for truncated MongoDB previews; use the desktop app export' };
+  const csv = mongo ?? [result.columns.map(csvCell).join(','), ...result.rows.map((x) => result.columns.map((c) => csvCell(x[c])).join(','))].join('\r\n');
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'result.csv' });
   a.click();
   URL.revokeObjectURL(a.href);
