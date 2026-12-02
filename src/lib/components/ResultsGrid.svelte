@@ -341,7 +341,7 @@
     const v = edits.changed[r.idx][c];
     return mongoConn ? ((v as TypedValue).value ?? null) : v;
   };
-  const isChanged = (r: GridRow, c: string) => !r.isNew && !!edits.changed[r.idx] && c in edits.changed[r.idx];
+  const isChanged = (r: GridRow, c: string) => !r.isNew && !!edits.changed[r.idx] && Object.prototype.hasOwnProperty.call(edits.changed[r.idx], c);
   const isDeleted = (r: GridRow) => !r.isNew && !!edits.deleted[r.idx];
   const sample = (c: string) => result?.rows.find((x) => x[c] !== null)?.[c] ?? null;
 
@@ -895,7 +895,8 @@
 
   /** Pending Mongo edit text shown in the document tree before the save reloads the result. */
   function pendingMongoText(idx: number, path: string): string | undefined {
-    const v = edits.changed[idx]?.[path] as TypedValue | undefined;
+    const changed = edits.changed[idx];
+    const v = changed && Object.prototype.hasOwnProperty.call(changed, path) ? (changed[path] as TypedValue) : undefined;
     return v ? mongoLiteral(v) : undefined;
   }
 
