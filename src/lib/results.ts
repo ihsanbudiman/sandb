@@ -62,6 +62,8 @@ export function ejsonText(v: unknown): string {
       case '$date': return `ISODate("${ejsonDate(x)}")`;
       case '$numberDecimal': return `NumberDecimal("${String(x)}")`;
       case '$numberLong': return `NumberLong("${String(x)}")`;
+      case '$numberInt': return `NumberInt("${String(x)}")`;
+      case '$numberDouble': return `NumberDouble("${String(x)}")`;
       case '$binary': {
         const b = x as { base64: string; subType: string };
         return b.subType === '04' ? `UUID("${uuidText(b.base64)}")` : `BinData(${parseInt(b.subType, 16)}, "${b.base64}")`;
@@ -109,7 +111,10 @@ export function copyValue(v: unknown): string {
 export const cellText = (v: Cell): string => (v == null ? '' : typeof v === 'object' ? (isBytes(v) ? v.$bytes : JSON.stringify(v)) : String(v));
 
 export function csvCell(v: Cell): string {
-  const s = cellText(v);
+  const text = cellText(v);
+  // Spreadsheet imports treat leading formula text in a text cell or header as executable.
+  const numeric = typeof v === 'string' && /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text.trim());
+  const s = typeof v === 'string' && !numeric && /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -125,7 +130,7 @@ const shortSql = (sql: string) => {
 };
 
 const outcome = (s: StatementResult) =>
-  s.columns.length ? `${s.rowCount}${s.truncated ? '+' : ''} row${s.rowCount === 1 ? '' : 's'}` : `${s.affected ?? 0} affected`;
+  (s.columns.length || s.documents) ? `${s.rowCount}${s.truncated ? '+' : ''} row${s.rowCount === 1 ? '' : 's'}` : `${s.affected ?? 0} affected`;
 
 // Grid rows are keyed by column name, so a repeated name (`SELECT a.id, b.id`) gets a suffix.
 function uniqueNames(names: string[]) {
@@ -139,8 +144,9 @@ function uniqueNames(names: string[]) {
 
 function rowResult(s: StatementResult, database: string): QueryResult {
   const columns = uniqueNames(s.columns.map((c) => c.name));
-  // One tight loop: `Object.fromEntries(columns.map(...))` allocates a second key/value array for every row.
-  const rows = materializeRows(columns, s.rows) as Row[];
+  // Document-view Mongo results carry no flattened cells. Placeholder rows keep counts, paging
+  // and edit keys aligned without the O(rows × columns) grid materialization.
+  const rows = (s.rows.length ? materializeRows(columns, s.rows) : Array.from({ length: s.rowCount }, () => ({}))) as Row[];
 
   return {
     columns,
@@ -176,7 +182,7 @@ export function toResults(run: QueryRun, database: string): { results: QueryResu
   const messages: string[] = [];
   let lastRow = -1;
   for (const [i, s] of run.statements.entries()) {
-    if (s.columns.length) {
+    if (s.columns.length || s.documents) {
       results.push(rowResult(s, database));
       lastRow = results.length - 1;
     } else {

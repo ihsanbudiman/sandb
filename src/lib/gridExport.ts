@@ -1,11 +1,78 @@
-import { api, ApiError, type DocumentExportFormat, type EjsonFlavor, type ExportResult, type QueryResult, type SqlOptions } from './api';
+import { api, ApiError, type Cell, type DocumentExportFormat, type EjsonFlavor, type ExportResult, type QueryResult, type SqlOptions } from './api';
 import { ask } from './ask.svelte';
 import { isSql, type Conn } from './connections.svelte';
 import { prepareEdit } from './edits';
-import { csvCell } from './results';
+import { csvCell, ejsonWrapper, isCutOff } from './results';
 import { relationsIn } from './sql/columns';
 import ExportDocumentsDialog from './components/ExportDocumentsDialog.svelte';
 import ExportSqlDialog from './components/ExportSqlDialog.svelte';
+
+const MONGO_FLATTEN_DEPTH = 3;
+
+function ejsonDateText(x: unknown): string {
+  if (typeof x === 'string') return x;
+  const ms = Number((x as Record<string, unknown> | undefined)?.$numberLong);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : String(x);
+}
+
+/** Relaxed Extended JSON as plain CSV material: scalar wrappers become scalars, branches stay JSON. */
+function mongoCsvPlain(v: unknown): unknown {
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map(mongoCsvPlain);
+  const wrap = ejsonWrapper(v);
+  if (wrap) {
+    const [k, x] = wrap;
+    if (k === '$oid' || k === '$numberDecimal' || k === '$numberLong') return String(x);
+    if (k === '$numberInt' || k === '$numberDouble') {
+      const n = Number(x);
+      return Number.isFinite(n) ? n : String(n);
+    }
+    if (k === '$date') return ejsonDateText(x);
+    if (k === '$binary') return (x as { base64?: unknown }).base64 ?? JSON.stringify(x);
+    if (k === '$timestamp') return JSON.stringify(x);
+    if (k === '$regularExpression') {
+      const r = x as { pattern: string; options: string };
+      return `/${r.pattern}/${r.options}`;
+    }
+    if (k === '$minKey') return 'MinKey';
+    if (k === '$maxKey') return 'MaxKey';
+  }
+  return Object.fromEntries(Object.entries(v).map(([key, x]) => [key, mongoCsvPlain(x)]));
+}
+
+function mongoCsvLeaf(v: unknown): Cell {
+  const plain = mongoCsvPlain(v);
+  return (plain !== null && typeof plain === 'object' ? JSON.stringify(plain) : plain) as Cell;
+}
+
+function flattenMongoDocument(doc: unknown, out: Record<string, Cell>, prefix = '', depth = 0) {
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc) || ejsonWrapper(doc)) return;
+  for (const [key, value] of Object.entries(doc)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    const branch = value !== null && typeof value === 'object' && !Array.isArray(value) && !ejsonWrapper(value) && Object.keys(value).length > 0;
+    if (branch && depth + 1 < MONGO_FLATTEN_DEPTH) flattenMongoDocument(value, out, path, depth + 1);
+    else out[path] = mongoCsvLeaf(value);
+  }
+}
+
+function hasCsvCutOff(v: unknown): boolean {
+  if (typeof v === 'string') return isCutOff(v);
+  if (Array.isArray(v)) return v.some(hasCsvCutOff);
+  return v !== null && typeof v === 'object' && Object.values(v).some(hasCsvCutOff);
+}
+
+/** The browser fallback of a document-view result, using the loaded documents rather than empty placeholder rows. */
+function mongoCsv(result: QueryResult): string | null {
+  if (result.columns.length || !Array.isArray(result.documents)) return null;
+  const columns: string[] = [];
+  const rows = result.documents.map((doc) => {
+    const row: Record<string, Cell> = {};
+    flattenMongoDocument(doc, row);
+    for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
+    return row;
+  });
+  return [columns.map(csvCell).join(','), ...rows.map((row) => columns.map((c) => csvCell(row[c] ?? null)).join(','))].join('\r\n');
+}
 
 /** What the grid's export line shows; null when nothing was written (the user cancelled). */
 export interface ExportMessage {
@@ -23,7 +90,9 @@ export async function exportCsv(result: QueryResult, conn: Conn, tabId: string):
       return { ok: false, text: ApiError.from(e).message };
     }
   }
-  const csv = [result.columns.map(csvCell).join(','), ...result.rows.map((x) => result.columns.map((c) => csvCell(x[c])).join(','))].join('\r\n');
+  const mongo = mongoCsv(result);
+  if (mongo !== null && (result.documents ?? []).some(hasCsvCutOff)) return { ok: false, text: 'Browser CSV export is unavailable for truncated MongoDB previews; use the desktop app export' };
+  const csv = mongo ?? [result.columns.map(csvCell).join(','), ...result.rows.map((x) => result.columns.map((c) => csvCell(x[c])).join(','))].join('\r\n');
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'result.csv' });
   a.click();
   URL.revokeObjectURL(a.href);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 async function openMongoCollection(page: Page, collection: string, rowText?: string) {
   await page.goto('/');
@@ -7,14 +8,14 @@ async function openMongoCollection(page: Page, collection: string, rowText?: str
   const db = page.getByRole('button', { name: /shop_staging/ });
   if ((await db.getAttribute('aria-expanded')) !== 'true') await db.click();
   await page.locator(`button[title^="${collection}"]`).dblclick();
-  await expect(page.locator('table[aria-rowcount]')).toBeVisible();
-  if (rowText) await expect(page.locator('table[aria-rowcount]')).toContainText(rowText);
+  await expect(page.locator('main article').first()).toBeVisible();
+  if (rowText) await expect(page.locator('main')).toContainText(rowText);
 }
 
 const openMongoCustomers = (page: Page) => openMongoCollection(page, 'customers', 'Maria Lubin');
 
 const input = (page: Page) => page.locator('.mongo-filter-input .cm-content');
-const results = (page: Page) => page.locator('table[aria-rowcount]');
+const results = (page: Page) => page.locator('main');
 
 test('the MongoDB filter uses a Compass-style document with field completion', async ({ page }) => {
   await openMongoCustomers(page);
@@ -69,10 +70,19 @@ test('completion inside $elemMatch uses paths relative to the array element', as
   await expect(completion).not.toContainText('items.sku');
 });
 
-test('JSON view copies full MongoDB documents', async ({ page, context, browserName }) => {
+test('the document view browser export writes MongoDB CSV data', async ({ page }) => {
+  await openMongoCollection(page, 'orders');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
+  const file = await (await downloading).path();
+  const csv = await readFile(file, 'utf8');
+  expect(csv).toContain('_id,customer_id');
+  expect(csv).toContain('paid');
+});
+
+test('the document view copies full MongoDB documents', async ({ page, context, browserName }) => {
   await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
   await openMongoCollection(page, 'orders');
-  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
   await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Copy documents as JSON', exact: true }).click();
 

@@ -1459,6 +1459,8 @@ mod tests {
                 limit: None,
                 tab_id: None,
                 sort: None,
+                document_view: None,
+        full_documents: None,
             },
         )
         .await
@@ -1874,6 +1876,8 @@ mod tests {
                 limit: None,
                 tab_id: None,
                 sort: None,
+                document_view: None,
+        full_documents: None,
             },
         )
         .await
@@ -1911,6 +1915,8 @@ mod tests {
                     column_index: 0,
                     ascending: false,
                 }),
+                document_view: None,
+        full_documents: None,
             },
         )
         .await

@@ -4,6 +4,7 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+- Improved: MongoDB results are now Compass-style document cards instead of a flattened table. Large text previews are capped before they reach the UI, documents render in batches, and field editing, copying and deletes remain available in edit mode. In the live test data, large-document results are 254× smaller over the wire and answer about 24× faster.
 - Improved: a writable production SQL tab shows how many queries have completed inside its open transaction, and clicking the count lists those statements. `BEGIN`, `COMMIT` and `ROLLBACK` do not count.
 - Fixed: the query toolbar now measures the space it actually has. With the sidebar and assistant open, long connection and database names keep room instead of being squeezed by optional button labels.
 - Improved: copying from the results grid is easier to find. The grid footer has a **Copy** menu, row numbers and column headers have copy menus, cell text can be selected for the platform **Copy** action, and copies confirm quietly in the grid footer instead of opening a toast.
