@@ -341,7 +341,7 @@
     const v = edits.changed[r.idx][c];
     return mongoConn ? ((v as TypedValue).value ?? null) : v;
   };
-  const isChanged = (r: GridRow, c: string) => !r.isNew && !!edits.changed[r.idx] && c in edits.changed[r.idx];
+  const isChanged = (r: GridRow, c: string) => !r.isNew && !!edits.changed[r.idx] && Object.prototype.hasOwnProperty.call(edits.changed[r.idx], c);
   const isDeleted = (r: GridRow) => !r.isNew && !!edits.deleted[r.idx];
   const sample = (c: string) => result?.rows.find((x) => x[c] !== null)?.[c] ?? null;
 
@@ -604,7 +604,7 @@
     editing = null;
   }
 
-  /** The value dialog with the cell's mongosh text; Apply stores it as `shell`. */
+  /** The value dialog with the cell's edit text. Plain strings stay plain; other values use mongosh text and apply as `shell`. */
   async function editJson(r: GridRow, c: string) {
     if (r.isNew) return editDocument(r);
     const bad = idProblem(r);
@@ -613,9 +613,11 @@
     const v = isChanged(r, c) ? (edits.changed[r.idx][c] as TypedValue) : await mongoLoad(r, c);
     if (!v || result !== current || isDeleted(r)) return;
     editing = null;
-    const text = await ask<string | null>(MongoValueDialog, { title: `Edit ${c}`, text: v.type === 'missing' ? '' : mongoLiteral(v), document: false });
+    // Textareas normalize CR line endings to LF; those strings stay in escaped shell form.
+    const plain = v.type === 'string' && !v.value?.includes('\r');
+    const text = await ask<string | null>(MongoValueDialog, { title: `Edit ${c}`, text: v.type === 'missing' ? '' : plain ? (v.value ?? '') : mongoLiteral(v), document: false, plain });
     if (text === null || result !== current) return;
-    writeMongo(r, c, { type: 'shell', value: text });
+    writeMongo(r, c, plain ? { type: 'string', value: text } : { type: 'shell', value: text });
   }
 
   /** Sets the field to null; the update needs its old value, so a cell the grid cannot hold exactly loads first. */
@@ -890,6 +892,14 @@
     }
   }
 
+
+  /** Pending Mongo edit text shown in the document tree before the save reloads the result. */
+  function pendingMongoText(idx: number, path: string): string | undefined {
+    const changed = edits.changed[idx];
+    const v = changed && Object.prototype.hasOwnProperty.call(changed, path) ? (changed[path] as TypedValue) : undefined;
+    return v ? mongoLiteral(v) : undefined;
+  }
+
   /** Full value of a Mongo cell, read from its document at the column path; undefined for a missing field. */
   function docValue(r: GridRow, c: string): unknown {
     let v: unknown = result?.documents?.[r.idx];
@@ -1018,6 +1028,12 @@
   async function copyDocumentValue(idx: number, path: string) {
     const current = result;
     if (!current) return;
+    const changed = edits.changed[idx];
+    if (changed && Object.prototype.hasOwnProperty.call(changed, path)) {
+      const pending = changed[path] as TypedValue;
+      copyText(pending.type === 'string' ? (pending.value ?? '') : mongoLiteral(pending), 'Copied value');
+      return;
+    }
     const docs = await fullDocuments(current);
     const aligned = docs && copyAlignedDocuments(current, docs);
     if (!aligned) return flashCopy(false, 'Could not match the full document to this result');
@@ -1182,6 +1198,7 @@
           isdeleted={(idx) => !!edits.deleted[idx]}
           oncopydocument={(idx) => void copyDocument(idx)}
           oncopyvalue={(idx, path) => void copyDocumentValue(idx, path)}
+          pendingedit={pendingMongoText}
         />
       {:else}
       <table bind:this={table} aria-rowcount={rows.length + 1} class="w-full border-separate border-spacing-0 font-mono text-sm {tableWidth === null && !columnWidths.length ? '' : 'table-fixed'}" style:width={tableWidth === null ? undefined : `${tableWidth}px`}>
