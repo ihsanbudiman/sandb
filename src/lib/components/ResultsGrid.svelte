@@ -1027,6 +1027,12 @@
   async function copyDocumentValue(idx: number, path: string) {
     const current = result;
     if (!current) return;
+    const changed = edits.changed[idx];
+    if (changed && Object.prototype.hasOwnProperty.call(changed, path)) {
+      const pending = changed[path] as TypedValue;
+      copyText(pending.type === 'string' ? (pending.value ?? '') : mongoLiteral(pending), 'Copied value');
+      return;
+    }
     const docs = await fullDocuments(current);
     const aligned = docs && copyAlignedDocuments(current, docs);
     if (!aligned) return flashCopy(false, 'Could not match the full document to this result');
