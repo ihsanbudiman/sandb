@@ -4,6 +4,8 @@ All notable changes to sandb. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-03
+
 - Fixed: MongoDB document-card string editing opens the exact string without shell quotes, keeps whitespace exactly, and shows pending edits in the card before saving.
 
 ## [0.18.0] - 2026-12-02
